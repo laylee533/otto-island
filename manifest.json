@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "ch-progress-island",
   "name": { "en": "Session Island", "zh-CN": "会话岛" },
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/ch-progress-island",
   "description": {
@@ -10,13 +10,19 @@
     "zh-CN": "在桌面浮窗里查看本机任务，悬停阅读 Codex 实时进度，优先处理等待审批和回答的会话，点击卡片直达原会话。"
   },
   "details": {
-    "en": "Hover to expand, click a card to open its thread. The standard window is draggable. For true top-edge placement above the macOS menu bar, install the optional native panel from the repository. Requires CodexHost Desktop. Local progress previews use the Codex index, turn history and recent records for active sessions. Switch previews off to use only the host activity summary.",
-    "zh-CN": "悬停展开，点击卡片直达会话。标准浮窗可拖动。要在 macOS 菜单栏上方贴合屏幕顶边，请按仓库说明安装可选的原生面板。需要 CodexHost 桌面壳。预览会读取本机 Codex 索引、轮次历史和活跃会话近期记录。关闭预览后仅使用宿主活动摘要。"
+    "en": "Hover to expand and click to reopen a thread. Includes a macOS AppKit panel run by the system JavaScript runtime. The standard draggable window is also available. Previews read local Codex progress and request completed replies through the CodexHost CLI. Disable previews to use only the activity summary.",
+    "zh-CN": "悬停展开，点击直达会话。内置 macOS 原生贴顶面板，由系统 JavaScript 运行时按需启动。可切回标准拖动浮窗。预览读取本机 Codex 进度，并通过 CH 命令行读取已完成会话的回复摘要。关闭预览后仅使用活动摘要。"
   },
   "categories": ["workflow", "interface"],
   "icon": "assets/icon.png",
   "screenshots": ["assets/overview-zh.png", "assets/overview-en.png"],
   "settingsSchema": [
+    {
+      "key": "topEdge",
+      "type": "boolean",
+      "default": true,
+      "label": { "en": "Use the macOS top-edge panel", "zh-CN": "使用 macOS 原生贴顶面板" }
+    },
     {
       "key": "sound",
       "type": "boolean",
@@ -27,7 +33,7 @@
       "key": "preview",
       "type": "boolean",
       "default": true,
-      "label": { "en": "Read local Codex progress previews", "zh-CN": "读取本机 Codex 进度预览" }
+      "label": { "en": "Show local progress and reply previews", "zh-CN": "显示本机进度与回复预览" }
     },
     {
       "key": "language",

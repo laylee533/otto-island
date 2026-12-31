@@ -70,7 +70,7 @@ function seedTurn(rolloutId, offset, state) {
   }
 }
 
-function preview(message) {
+export function preview(message) {
   return message
     .split('\n')
     .filter((s) => !s.trimStart().startsWith('::'))
@@ -95,10 +95,15 @@ export function applyLine(state, line) {
       state.started = p.started_at * 1000;
       state.turnId = p.turn_id;
       state.progress = '';
+      state.reply = '';
       state.tool = '';
       state.interrupted = false;
       state.ended = false;
     } else if (['task_complete', 'turn_aborted', 'task_aborted'].includes(p.type)) {
+      if (state.turnId && p.turn_id && p.turn_id !== state.turnId) return;
+      if (p.type === 'task_complete' && typeof p.last_agent_message === 'string') {
+        state.reply = preview(p.last_agent_message);
+      }
       state.ended = true;
       state.interrupted = p.type !== 'task_complete';
       state.tool = '';
@@ -135,6 +140,7 @@ export function follow(id, changed, failed) {
       offset = Math.max(0, size - initialBytes);
       Object.assign(state, {
         progress: '',
+        reply: '',
         tool: '',
         started: 0,
         turnId: undefined,

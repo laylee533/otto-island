@@ -1,6 +1,5 @@
 import { createServer } from 'node:http';
-import { connect } from 'node:net';
-import { homedir } from 'node:os';
+import { createPanel, readResult } from './backend/desktop.mjs';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -22,6 +21,7 @@ export async function activate(ctx) {
   const assets = new Map([
     ['', ['text/html', html]],
     ['panel.css', ['text/css', readFileSync(join(ctx.extensionDir, 'panel.css'))]],
+    ['strings.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'strings.mjs'))]],
     ['panel.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'panel.mjs'))]],
   ]);
   const clients = new Set();
@@ -42,52 +42,34 @@ export async function activate(ctx) {
     nextSettings = 0,
     reconnectAt = 0;
   let operation = Promise.resolve();
-  const nativePath = join(homedir(), 'Library/Application Support/SessionIsland/panel.sock');
-  let native;
+  const native = createPanel(ctx, (id) => rows.some((row) => row.threadId === id));
+  const abort = new AbortController();
+  let reading = 0;
 
-  // The optional macOS panel owns its socket. Only connect while there is work.
-  async function connectPanel() {
-    if (native || process.platform !== 'darwin' || !existsSync(nativePath)) return;
-    const socket = connect(nativePath);
-    socket.on('error', () => socket.destroy());
-    socket.once('close', () => {
-      if (native === socket) native = undefined;
-    });
-    socket.setEncoding('utf8');
-    let buffer = '';
-    socket.on('data', (chunk) => {
-      buffer += chunk;
-      if (buffer.length > 8192) return socket.destroy();
-      const lines = buffer.split('\n');
-      buffer = lines.pop();
-      for (const line of lines) {
-        if (native !== socket) continue;
-        try {
-          const { open } = JSON.parse(line);
-          if (rows.some((row) => row.threadId === open)) {
-            ctx.windows.showHost('/?session=' + encodeURIComponent(open)).catch(() => socket.destroy());
-          }
-        } catch {
-          socket.destroy();
-        }
-      }
-    });
-    await new Promise((resolve) => {
-      const timeout = setTimeout(() => socket.destroy(), 500);
-      socket.once('connect', () => {
-        clearTimeout(timeout);
-        if (closed) socket.destroy();
-        else {
-          native = socket;
-          socket.write(payload + '\n');
-        }
-        resolve();
-      });
-      socket.once('close', () => {
-        clearTimeout(timeout);
-        resolve();
-      });
-    });
+  function loadResults() {
+    if (closed || settings.preview === false) return;
+    for (const row of finished.values()) {
+      if (reading >= 2) break;
+      if (!row.needsReply || row.expires <= Date.now()) continue;
+      row.needsReply = false;
+      reading++;
+      readResult(row.threadId, row.turnId, abort.signal)
+        .then((result) => {
+          if (!result || closed || settings.preview === false || finished.get(row.threadId) !== row)
+            return;
+          row.title = result.title || row.title;
+          row.preview = result.text || row.preview;
+          row.expires = Date.now() + RESULT_MS;
+          publish();
+        })
+        .catch((err) => {
+          if (!closed) console.warn('Session Island result unavailable', err.code || err.name);
+        })
+        .finally(() => {
+          reading--;
+          loadResults();
+        });
+    }
   }
 
   // Coalesce bursts from concurrent file watchers and only send visible changes.
@@ -101,7 +83,7 @@ export async function activate(ctx) {
         id: row.threadId,
         title: row.title || row.project,
         state: row.state,
-        progress: detail?.progress || '',
+        progress: settings.preview === false ? '' : detail?.progress || row.preview || '',
         tool: detail?.tool || '',
         started: detail?.started || 0,
         duration: row.duration,
@@ -117,7 +99,7 @@ export async function activate(ctx) {
     if (next === payload) return;
     payload = next;
     updates++;
-    native?.write(payload + '\n');
+    if (rows.length && settings.topEdge !== false) native.update(payload);
     for (const client of clients) client.write('data: ' + payload + '\n\n');
   }
   function changed() {
@@ -144,10 +126,12 @@ export async function activate(ctx) {
     }
   }
 
+  let lastScan = 0;
   function update(snapshot, now) {
+    const initial = epoch !== snapshot.epoch;
     const current = new Map(snapshot.sessions.map((s) => [s.threadId, s]));
     // Seed a cursor on startup. An epoch change invalidates the old notification history.
-    if (epoch !== snapshot.epoch) {
+    if (initial) {
       previous.clear();
       finished.clear();
       revision = snapshot.revision;
@@ -161,10 +145,22 @@ export async function activate(ctx) {
       revision = snapshot.revision;
     }
     function finish(id, row, state, alert) {
-      const started = trackers.get(id)?.state.started;
+      const detail = trackers.get(id)?.state;
+      const reply = state === 'completed' && detail?.reply;
+      const started = detail?.started;
       const duration = started ? Math.max(0, now - started) : undefined;
       const lifetime = state === 'interrupted' ? 5000 : RESULT_MS;
-      finished.set(id, { ...row, threadId: id, state, duration, alert, expires: now + lifetime });
+      finished.set(id, {
+        ...row,
+        threadId: id,
+        state,
+        duration,
+        alert,
+        expires: now + lifetime,
+        turnId: detail?.turnId,
+        preview: reply || detail?.progress || '',
+        needsReply: state === 'completed' && !reply,
+      });
     }
     for (const [id, event] of alerts) {
       const row = current.get(id);
@@ -179,6 +175,18 @@ export async function activate(ctx) {
       if (trackers.get(id)?.state.interrupted) finish(id, last, 'interrupted');
       else if (row?.state === 'completed' || row?.state === 'failed') finish(id, row, row.state);
     }
+    // A fast turn can enter and leave the running state between activity snapshots.
+    if (!initial) {
+      for (const [id, row] of current) {
+        if (row.state !== 'completed' || finished.has(id) || previous.get(id)?.state === 'completed')
+          continue;
+        // Codex thread timestamps use Unix seconds. Other harnesses may provide milliseconds.
+        const seconds = row.updatedAt < 1e12;
+        const since = seconds ? Math.floor(lastScan / 1000) : lastScan;
+        if (row.updatedAt >= since) finish(id, row, row.state);
+      }
+    }
+    lastScan = now;
     const running = [];
     for (const [id, row] of current) {
       if (!active(row)) continue;
@@ -200,7 +208,9 @@ export async function activate(ctx) {
     for (const id of retry.keys()) if (!current.has(id) || !active(current.get(id))) retry.delete(id);
     for (const [id, row] of finished) if (row.expires <= now) finished.delete(id);
     previous = current;
+    if (settings.preview === false) for (const row of finished.values()) row.preview = '';
     rows = [...running, ...finished.values()];
+    loadResults();
     publish();
   }
 
@@ -273,12 +283,9 @@ export async function activate(ctx) {
   const windowOptions = { url: origin + prefix, width: WIDTH, height: HEIGHT };
   async function reconcile() {
     if (closed) return;
-    if (rows.length) await connectPanel();
-    else if (native) {
-      native.end();
-      native = undefined;
-    }
-    if (native) {
+    const wantsPanel = rows.length && settings.topEdge !== false;
+    if (!wantsPanel) native.stop();
+    if (wantsPanel && (await native.show(payload))) {
       if (visible) await ctx.windows.close();
       visible = false;
       return;
@@ -324,10 +331,10 @@ export async function activate(ctx) {
     connected: clients.size,
     tracked: trackers.size,
     visible,
-    nativePanel: !!native,
+    nativePanel: native.ready,
     sessions: rows.map((row) => ({
       state: row.state,
-      hasProgress: !!trackers.get(row.threadId)?.state.progress,
+      hasProgress: !!(trackers.get(row.threadId)?.state.progress || row.preview),
       hasStart: !!trackers.get(row.threadId)?.state.started,
     })),
   }));
@@ -337,8 +344,9 @@ export async function activate(ctx) {
     closed = true;
     clearTimeout(timer);
     clearTimeout(publishTimer);
+    abort.abort();
+    native.stop();
     await operation;
-    native?.destroy();
     for (const id of trackers.keys()) remove(id);
     for (const client of clients) client.end();
     server.close();

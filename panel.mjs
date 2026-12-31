@@ -1,42 +1,9 @@
+import { strings } from './strings.mjs';
 const get = (id) => document.getElementById(id);
 const island = get('island'),
   summary = get('summary'),
   list = get('list');
 const bridge = window.codexhostWindow;
-const strings = {
-  zh: {
-    running: '执行中',
-    waiting: '待处理',
-    failed: '执行失败',
-    completed: '已完成',
-    interrupted: '已中断',
-    grip: '拖动会话岛',
-    name: '会话岛',
-    open: '打开会话',
-    answer: '返回会话处理',
-    error: '打开失败，请重试',
-    tool: '调用工具',
-    interface: '操作界面',
-    editing: '修改文件',
-    untitled: '未命名会话',
-  },
-  en: {
-    running: 'running',
-    waiting: 'waiting',
-    failed: 'Failed',
-    completed: 'Done',
-    interrupted: 'Stopped',
-    grip: 'Drag to move',
-    name: 'Session Island',
-    open: 'Open session',
-    answer: 'Review in CodexHost',
-    error: 'Could not open session. Try again.',
-    tool: 'Using tools',
-    interface: 'Using the interface',
-    editing: 'Editing files',
-    untitled: 'Untitled session',
-  },
-};
 let words = strings.en;
 let rows = [];
 let expanded = false,
