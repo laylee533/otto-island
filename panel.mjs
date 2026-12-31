@@ -210,7 +210,10 @@ island.onmouseleave = () => {
 };
 summary.onclick = () => expand(!expanded);
 get('grip').onpointerdown = (e) => {
-  if (e.button === 0) bridge?.startDragging();
+  if (e.button === 0 && bridge) {
+    island.classList.add('detached');
+    bridge.startDragging();
+  }
 };
 window.onkeydown = (e) => {
   if (e.key === 'Escape') expand(false);
@@ -225,6 +228,7 @@ events.onmessage = async (e) => {
       .catch(() => false);
     if (ok) return;
   }
+  if (bridge) island.classList.toggle('detached', window.screenY > (screen.availTop || 0) + 6);
   render(data);
 };
 events.onerror = () => {

@@ -7,7 +7,7 @@
 
 You can keep reading a pull request while Codex runs a search benchmark in one thread and checks a mobile layout in another. When a third session needs a decision, Session Island brings it to the top. Hover to read the latest progress, then click the card to open the right conversation.
 
-## At a glance
+## Standard window
 
 | While you work | When a task finishes |
 | --- | --- |
@@ -37,7 +37,25 @@ Requires the CodexHost desktop shell with managed extension windows and the acti
 | Read local Codex progress previews | On | Shows progress, activity and elapsed time when available. Turn it off to use the host activity summary alone |
 | Panel language | System | Choose English or Simplified Chinese. Session text stays in its original language |
 
-## Performance measurements · v1.1.0
+## Native macOS top edge · v1.2.0
+
+<p align="center"><img src="assets/native-en.png" width="316" alt="Compact native panel"></p>
+<p align="center"><img src="assets/native-en-expanded.png" width="432" alt="Native panel with two sample sessions"></p>
+
+The standard ZIP uses a CH window below the menu bar. The optional native panel sits over the center of the menu bar so the collapsed view leaves your browser tabs clear. It anchors to the top of the primary display, accounts for the notch, and shows the title and status where space permits. Hover to read progress and elapsed time. Click to return to the thread. The images above render the SwiftUI view with sample sessions.
+
+1. Install or update the CH extension to v1.2.0. Use macOS 14 or later with Xcode Command Line Tools including Swift 6.
+2. Download and extract the [v1.2.0 source](https://github.com/laylee533/ch-progress-island/archive/refs/tags/v1.2.0.zip). In the extracted repository root, run the following command.
+
+```sh
+bash macOS/install.sh
+```
+
+The installer builds the panel locally in your user Application Support/SessionIsland directory and sets up a login LaunchAgent. The extension connects over a Unix socket in that directory and closes its standard window. While idle, the panel process stays available with the window hidden and the view released. To switch back, run `bash macOS/install.sh --uninstall` from the same repository.
+
+**Native panel measurements**　Apple M4, macOS 27.3, CH 0.69.0, two active local sessions, collapsed for 30.4 seconds. The backend and native panel averaged 0.099% and 0.033% of one logical core, with mean RSS of 59.4 and 42.0 MiB respectively. On the primary external display the top edge was at Y = 0 and height was 30 points. A built-in notched screen as the primary display still needs device testing.
+
+## Standard window performance baseline · v1.1.0
 
 Apple M4, 24 GiB RAM, macOS 27.3. CPU percentages use one logical core as 100%. RSS includes shared pages, so adding process values can double-count memory. These are separate measurements. They exclude the main CodexHost window, model inference and the shared GPU process.
 
@@ -55,11 +73,11 @@ The load test appended two progress updates per second to each of eight temporar
 
 ## Local data and compatibility
 
-CodexHost provides session titles, state and notification records in an activity snapshot of up to 32 sessions. With previews enabled, the extension uses the local Codex index in read-only mode to resolve active IDs to JSONL files under the sessions directory. It starts with the most recent 2 MiB per file and follows appends. The window receives assistant progress excerpts of up to 320 characters, tool categories and available timing data. Previews can include project information. You can turn them off before screen sharing. Titles remain visible.
+CodexHost provides session titles, state and notification records in an activity snapshot of up to 32 sessions. With previews enabled, the extension uses the local Codex index in read-only mode to resolve active IDs to JSONL files under the sessions directory. It starts with the most recent 2 MiB per file and follows appends. Version 1.2.0 supports resumed threads with dual-ID filenames. When the turn starts before the initial read window, the plugin also looks up the start time and latest progress in the local thread_history index. The window receives assistant progress excerpts of up to 320 characters, tool categories and available timing data. Previews can include project information. You can turn them off before screen sharing. Titles remain visible.
 
-The backend sends updates over 127.0.0.1 using an ephemeral port and a random per-activation path. The plugin has no analytics, sends no session data to external services and launches no external commands. CodexHost stores settings and window position.
+In standard mode, the backend sends updates over 127.0.0.1 using an ephemeral port and a random per-activation path. The plugin has no analytics, sends no session data to external services and launches no external commands. CodexHost stores settings and window position.
 
-- **Only the title and state appear.** Other harnesses, unavailable local files, a changed Codex format or a turn without commentary can all produce this view. A long turn may lack an elapsed time if its start falls outside the initial read window.
+- **Only the title and state appear.** Other harnesses, unavailable local files, a changed Codex format or a turn without commentary can all produce this view. A long turn can still lack an elapsed time if the index is unavailable.
 - **The panel stays hidden.** Check that the plugin is enabled, the desktop shell is installed and a local session is running. A web-only client cannot host the desktop panel.
 - **No chime.** Check the plugin toggle, audio output and autoplay policy. Only new host alerts trigger sounds. Old notifications are skipped at startup.
 

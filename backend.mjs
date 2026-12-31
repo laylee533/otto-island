@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
+import { homedir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -40,6 +42,53 @@ export async function activate(ctx) {
     nextSettings = 0,
     reconnectAt = 0;
   let operation = Promise.resolve();
+  const nativePath = join(homedir(), 'Library/Application Support/SessionIsland/panel.sock');
+  let native;
+
+  // The optional macOS panel owns its socket. Only connect while there is work.
+  async function connectPanel() {
+    if (native || process.platform !== 'darwin' || !existsSync(nativePath)) return;
+    const socket = connect(nativePath);
+    socket.on('error', () => socket.destroy());
+    socket.once('close', () => {
+      if (native === socket) native = undefined;
+    });
+    socket.setEncoding('utf8');
+    let buffer = '';
+    socket.on('data', (chunk) => {
+      buffer += chunk;
+      if (buffer.length > 8192) return socket.destroy();
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (native !== socket) continue;
+        try {
+          const { open } = JSON.parse(line);
+          if (rows.some((row) => row.threadId === open)) {
+            ctx.windows.showHost('/?session=' + encodeURIComponent(open)).catch(() => socket.destroy());
+          }
+        } catch {
+          socket.destroy();
+        }
+      }
+    });
+    await new Promise((resolve) => {
+      const timeout = setTimeout(() => socket.destroy(), 500);
+      socket.once('connect', () => {
+        clearTimeout(timeout);
+        if (closed) socket.destroy();
+        else {
+          native = socket;
+          socket.write(payload + '\n');
+        }
+        resolve();
+      });
+      socket.once('close', () => {
+        clearTimeout(timeout);
+        resolve();
+      });
+    });
+  }
 
   // Coalesce bursts from concurrent file watchers and only send visible changes.
   function publish() {
@@ -68,6 +117,7 @@ export async function activate(ctx) {
     if (next === payload) return;
     payload = next;
     updates++;
+    native?.write(payload + '\n');
     for (const client of clients) client.write('data: ' + payload + '\n\n');
   }
   function changed() {
@@ -205,7 +255,7 @@ export async function activate(ctx) {
           const pos = {
             version: 2,
             x: Math.round((Number(match[1]) - WIDTH) / 2),
-            y: Number(match[2]) + 5,
+            y: Number(match[2]),
           };
           await writeFile(positionFile, JSON.stringify(pos), { mode: 0o600 });
           publish();
@@ -223,6 +273,16 @@ export async function activate(ctx) {
   const windowOptions = { url: origin + prefix, width: WIDTH, height: HEIGHT };
   async function reconcile() {
     if (closed) return;
+    if (rows.length) await connectPanel();
+    else if (native) {
+      native.end();
+      native = undefined;
+    }
+    if (native) {
+      if (visible) await ctx.windows.close();
+      visible = false;
+      return;
+    }
     if (rows.length && (!visible || (!clients.size && Date.now() >= reconnectAt))) {
       reconnectAt = Date.now() + 15000;
       await ctx.windows.open(windowOptions);
@@ -264,9 +324,11 @@ export async function activate(ctx) {
     connected: clients.size,
     tracked: trackers.size,
     visible,
+    nativePanel: !!native,
     sessions: rows.map((row) => ({
       state: row.state,
       hasProgress: !!trackers.get(row.threadId)?.state.progress,
+      hasStart: !!trackers.get(row.threadId)?.state.started,
     })),
   }));
   operation = refresh();
@@ -276,6 +338,7 @@ export async function activate(ctx) {
     clearTimeout(timer);
     clearTimeout(publishTimer);
     await operation;
+    native?.destroy();
     for (const id of trackers.keys()) remove(id);
     for (const client of clients) client.end();
     server.close();

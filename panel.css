@@ -30,9 +30,9 @@ button:focus-visible {
   outline-offset: -2px;
 }
 #island {
-  margin: 7px auto;
+  margin: 0 auto;
   width: 356px;
-  border-radius: 23px;
+  border-radius: 0 0 18px 18px;
   background: #101216;
   box-shadow:
     0 5px 14px #07111730,
@@ -42,6 +42,9 @@ button:focus-visible {
 #island.expanded {
   width: 408px;
   background: #111318;
+}
+#island.detached {
+  border-radius: 23px;
 }
 header {
   height: 48px;

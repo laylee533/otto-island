@@ -1,31 +1,83 @@
 import { watch, readdirSync, realpathSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, sep } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const home = process.env.CODEX_HOME || join(homedir(), '.codex');
 const chunkSize = 128 * 1024;
 const initialBytes = 2 * 1024 * 1024;
 
-// Resolve only ids in the Host's live snapshot. Never tail arbitrary database paths.
-function rollout(id) {
+function indexPath(prefix) {
   const name = readdirSync(home)
-    .filter((x) => /^state_\d+\.sqlite$/.test(x))
+    .filter((x) => x.startsWith(prefix) && /^\d+\.sqlite$/.test(x.slice(prefix.length)))
     .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
+  return name && join(home, name);
+}
+
+// Resumed threads can have a new rollout id after the stable thread id.
+function rollout(id) {
+  const name = indexPath('state_');
   if (!name) return;
-  const db = new DatabaseSync(join(home, name), { readOnly: true });
+  const db = new DatabaseSync(name, { readOnly: true });
   try {
     const path = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(id)?.rollout_path;
     if (!path) return;
     const file = realpathSync(path);
+    if (!file.startsWith(realpathSync(join(home, 'sessions')) + sep) || !file.endsWith('.jsonl'))
+      return;
+    const stem = basename(file, '.jsonl');
+    if (stem.endsWith('-' + id)) return { file, rolloutId: id };
+    const split = stem.lastIndexOf('_');
+    const suffix = stem.slice(split + 1);
     if (
-      file.startsWith(realpathSync(join(home, 'sessions')) + sep) &&
-      file.endsWith('-' + id + '.jsonl')
-    )
-      return file;
+      split > 0 &&
+      stem.slice(0, split).endsWith('-' + id) &&
+      /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(suffix)
+    ) {
+      return { file, rolloutId: suffix };
+    }
   } finally {
     db.close();
   }
+}
+
+// A large tool response can push the turn start and progress outside the tail.
+// Use the indexed turn, without loading old turns or scanning the entire log.
+function seedTurn(rolloutId, offset, state) {
+  const name = indexPath('thread_history_');
+  if (!name) return;
+  let db;
+  try {
+    db = new DatabaseSync(name, { readOnly: true });
+    const turn = db
+      .prepare(
+        'SELECT turn_id, started_at, rollout_byte_offset FROM thread_turns WHERE thread_id=? ORDER BY rollout_ordinal DESC LIMIT 1',
+      )
+      .get(rolloutId);
+    if (!turn || turn.rollout_byte_offset == null || turn.rollout_byte_offset >= offset) return;
+    state.turnId = turn.turn_id;
+    state.started = turn.started_at * 1000;
+    const record = db
+      .prepare(
+        "SELECT json_extract(item_json,'$.text') AS text FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type='agentMessage' AND json_extract(item_json,'$.phase')='commentary' AND substr(trim(json_extract(item_json,'$.text')),1,2)<>'::' ORDER BY rollout_ordinal DESC LIMIT 1",
+      )
+      .get(rolloutId, turn.turn_id);
+    if (record?.text) state.progress = preview(record.text);
+  } catch {
+    // Older Codex builds may only have the JSONL source.
+  } finally {
+    db?.close();
+  }
+}
+
+function preview(message) {
+  return message
+    .split('\n')
+    .filter((s) => !s.trimStart().startsWith('::'))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 320);
 }
 
 export function applyLine(state, line) {
@@ -59,15 +111,8 @@ export function applyLine(state, line) {
     p.phase === 'commentary' &&
     Array.isArray(p.content)
   ) {
-    const text = p.content
-      .map((part) => part?.text || '')
-      .join(' ')
-      .split('\n')
-      .filter((s) => !s.trimStart().startsWith('::'))
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (text) state.progress = text.slice(0, 320);
+    const text = preview(p.content.map((part) => part?.text || '').join(' '));
+    if (text) state.progress = text;
   } else if (p.type === 'function_call' || p.type === 'custom_tool_call') {
     state.tool =
       p.namespace === 'mcp__cua_repl' ? 'interface' : p.name === 'apply_patch' ? 'editing' : 'tool';
@@ -77,16 +122,26 @@ export function applyLine(state, line) {
 }
 
 export function follow(id, changed, failed) {
-  const file = rollout(id);
-  if (!file) return;
+  const source = rollout(id);
+  if (!source) return;
+  const { file, rolloutId } = source;
   const state = { progress: '', tool: '', started: 0 };
-  let offset = Math.max(0, statSync(file).size - initialBytes);
+  let offset = 0;
   let fragment = Buffer.alloc(0);
   function read() {
     const size = statSync(file).size;
     if (size === offset) return;
     if (size < offset || size - offset > initialBytes) {
       offset = Math.max(0, size - initialBytes);
+      Object.assign(state, {
+        progress: '',
+        tool: '',
+        started: 0,
+        turnId: undefined,
+        ended: false,
+        interrupted: false,
+      });
+      if (offset) seedTurn(rolloutId, offset, state);
       fragment = Buffer.alloc(0);
     }
     const fd = openSync(file, 'r');

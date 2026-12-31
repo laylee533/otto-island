@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "ch-progress-island",
   "name": { "en": "Session Island", "zh-CN": "会话岛" },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/ch-progress-island",
   "description": {
@@ -10,8 +10,8 @@
     "zh-CN": "在桌面浮窗里查看本机任务，悬停阅读 Codex 实时进度，优先处理等待审批和回答的会话，点击卡片直达原会话。"
   },
   "details": {
-    "en": "The panel appears with active work and closes its renderer after the last result expires. Drag the three bars to move it. Short chimes are optional. Requires the CodexHost desktop shell. Tested on macOS with CodexHost 0.69.0. Progress previews read the local Codex index and recent session records for active threads. Disable previews in plugin settings to use only the host activity summary.",
-    "zh-CN": "任务开始时浮窗自动出现，结果提示结束后释放渲染进程。拖动左侧三条短线调整位置，提示音可关闭。需要 CodexHost 桌面壳，已在 macOS 的 0.69.0 版验证。进度预览读取本机 Codex 索引和活跃会话近期记录，关闭预览后仅使用宿主活动摘要。"
+    "en": "Hover to expand, click a card to open its thread. The standard window is draggable. For true top-edge placement above the macOS menu bar, install the optional native panel from the repository. Requires CodexHost Desktop. Local progress previews use the Codex index, turn history and recent records for active sessions. Switch previews off to use only the host activity summary.",
+    "zh-CN": "悬停展开，点击卡片直达会话。标准浮窗可拖动。要在 macOS 菜单栏上方贴合屏幕顶边，请按仓库说明安装可选的原生面板。需要 CodexHost 桌面壳。预览会读取本机 Codex 索引、轮次历史和活跃会话近期记录。关闭预览后仅使用宿主活动摘要。"
   },
   "categories": ["workflow", "interface"],
   "icon": "assets/icon.png",
