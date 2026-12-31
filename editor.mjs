@@ -4,11 +4,13 @@ const params = new URLSearchParams(location.hash.slice(1));
 const key = params.get('key');
 const language = params.get('language');
 const mode = params.get('mode');
+const creating = mode === 'new';
+const goBack = creating && !params.has('fromList') ? undefined : () => leave('back');
 const zh = language === 'zh' || (language === 'auto' && navigator.language.startsWith('zh'));
 document.documentElement.lang = zh ? 'zh-CN' : 'en';
 const t = zh
   ? {
-      title: '快速消息',
+      title: '新会话',
       shortcuts: '快捷键',
       shortcut: 'macOS 全局',
       localShortcut: 'CH 窗口内',
@@ -23,9 +25,12 @@ const t = zh
       restore: '恢复默认',
       save: '保存',
       saved: '快捷键已保存',
-      recent: '最近的本机会话',
-      search: '搜索会话、项目或 Agent',
-      empty: '没有匹配的会话',
+      workspace: '无法创建工作目录，请检查 CH 的无项目目录设置。',
+      agentMissing: '此 Agent 暂不可用，请先在 CH 中更换 Agent。',
+      created: '已创建新会话',
+      createdInBackground: '已创建，请在 CH 查看新会话。',
+      workspaceLabel: '独立工作目录',
+      firstMessage: '输入第一条消息…',
       untitled: '未命名会话',
       loading: '正在读取…',
       send: '发送',
@@ -55,13 +60,12 @@ const t = zh
       busy: '会话正在处理其他请求。',
       uncertain: '提交结果未知，请在 CH 查看后再决定是否重发。',
       noQuestions: '没有可在岛上回答的问题，请在 CH 中查看。',
-      active: '执行中',
       discard: '放弃草稿？',
       keep: '继续编辑',
       drop: '放弃',
     }
   : {
-      title: 'Quick message',
+      title: 'New session',
       shortcuts: 'Keyboard shortcuts',
       shortcut: 'macOS global',
       localShortcut: 'Inside CH',
@@ -76,9 +80,12 @@ const t = zh
       restore: 'Restore defaults',
       save: 'Save',
       saved: 'Shortcuts saved',
-      recent: 'Recent local sessions',
-      search: 'Search sessions, projects or agents',
-      empty: 'No matching sessions',
+      workspace: 'Check the projectless workspace folder in CH.',
+      agentMissing: 'Agent unavailable. Choose another agent in CH.',
+      created: 'Session started',
+      createdInBackground: 'Session created. Open CH to view it.',
+      workspaceLabel: 'Separate workspace',
+      firstMessage: 'Write your first message…',
       untitled: 'Untitled session',
       loading: 'Loading…',
       send: 'Send',
@@ -108,7 +115,6 @@ const t = zh
       busy: 'Another request is in progress.',
       uncertain: 'Delivery unknown. Check CH before resending.',
       noQuestions: 'No supported questions here. Check this session in CH.',
-      active: 'Running',
       discard: 'Discard draft?',
       keep: 'Keep editing',
       drop: 'Discard',
@@ -119,7 +125,13 @@ const content = get('content'),
   actions = get('actions'),
   back = get('back'),
   close = get('close');
-const keyboard = button(zh ? '快捷键' : 'Shortcuts', shortcuts, 'keyboard');
+const keyboard = button(
+  zh ? '快捷键' : 'Shortcuts',
+  () => {
+    if (!busy && !confirming && !finished) shortcuts();
+  },
+  'keyboard',
+);
 keyboard.title = t.shortcuts;
 keyboard.setAttribute('aria-label', t.shortcuts);
 close.before(keyboard);
@@ -134,6 +146,7 @@ let busy = false,
   submit,
   timer,
   confirming = false;
+let draft = '';
 function el(tag, text, cls) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -173,6 +186,7 @@ function reset(title, detail, goBack) {
   back.onclick = goBack ? () => cancel(goBack) : null;
   close.hidden = !!goBack;
   keyboard.hidden = true;
+  keyboard.disabled = false;
   content.oninput = null;
   content.replaceChildren();
   actions.replaceChildren();
@@ -196,12 +210,13 @@ function cancel(next) {
     return;
   }
   confirming = true;
+  keyboard.disabled = true;
   const buttons = [...actions.children],
     message = note.textContent;
   status(t.discard);
   actions.replaceChildren(
     button(t.keep, () => {
-      confirming = false;
+      confirming = keyboard.disabled = false;
       actions.replaceChildren(...buttons);
       status(message);
     }),
@@ -231,6 +246,10 @@ window.onkeydown = (event) => {
 function showError(e, write = false) {
   status(t[e.message] || (write ? t.uncertain : t.unavailable), true);
 }
+function lockForm(locked) {
+  content.inert = actions.inert = locked;
+  keyboard.disabled = back.disabled = close.disabled = locked;
+}
 function commit(label, action, values) {
   submit = button(
     label,
@@ -240,15 +259,16 @@ function commit(label, action, values) {
       if (!params) return;
       busy = true;
       status(t.submitting);
-      content.inert = actions.inert = back.disabled = close.disabled = true;
+      lockForm(true);
       try {
         const { receipt } = await request(action, params);
-        if (!['sent', 'queued', 'answered'].includes(receipt)) throw new Error();
+        if (!['sent', 'queued', 'answered', 'created', 'createdInBackground'].includes(receipt))
+          throw new Error();
         dirty = false;
         finished = true;
         clearTimeout(timer);
         status(t[receipt]);
-        setTimeout(leave, 1150);
+        setTimeout(leave, receipt === 'createdInBackground' ? 3000 : 1150);
       } catch (e) {
         showError(e, true);
         if (e.message === 'stale' || !Object.hasOwn(t, e.message) || e.message === 'uncertain') {
@@ -257,7 +277,7 @@ function commit(label, action, values) {
         }
       } finally {
         busy = false;
-        if (!finished) content.inert = actions.inert = back.disabled = close.disabled = false;
+        if (!finished) lockForm(false);
       }
     },
     'primary',
@@ -268,9 +288,7 @@ function name(row) {
   return row.title || row.project || t.untitled;
 }
 function context(row) {
-  return [row.project !== row.title && row.project, row.harness, row.duplicate && row.id.slice(-8)]
-    .filter(Boolean)
-    .join(' · ');
+  return [row.project !== row.title && row.project, row.harness].filter(Boolean).join(' · ');
 }
 function icon(row) {
   const host = el('span', Array.from(row.harness || '↗')[0].toUpperCase(), 'icon');
@@ -282,7 +300,6 @@ function icon(row) {
   }
   return host;
 }
-let searchTerm = '';
 async function shortcuts() {
   reset(t.shortcuts, t.title, start);
   const token = generation;
@@ -308,7 +325,8 @@ async function shortcuts() {
     t.save,
     async () => {
       if (busy || confirming) return;
-      busy = content.inert = actions.inert = back.disabled = close.disabled = true;
+      busy = true;
+      lockForm(true);
       status(t.submitting);
       try {
         const saved = await request('saveShortcuts', { previous, values });
@@ -320,7 +338,8 @@ async function shortcuts() {
       } catch (e) {
         showError(e);
       } finally {
-        busy = content.inert = actions.inert = back.disabled = close.disabled = false;
+        busy = false;
+        lockForm(false);
       }
     },
     'primary',
@@ -392,68 +411,6 @@ async function shortcuts() {
   update();
 }
 
-function recent(rows, scrollTop = 0) {
-  reset(t.title, t.recent);
-  keyboard.hidden = false;
-  for (const row of rows)
-    row.duplicate = rows.some(
-      (other) =>
-        other !== row &&
-        name(row) === name(other) &&
-        row.project === other.project &&
-        row.harness === other.harness,
-    );
-  const search = el('input');
-  search.type = 'search';
-  search.placeholder = t.search;
-  search.value = searchTerm;
-  const list = el('div', undefined, 'sessions');
-  content.append(search, list);
-  const update = () => {
-    searchTerm = search.value;
-    const term = searchTerm.trim().toLowerCase();
-    list.replaceChildren();
-    for (const row of rows) {
-      if (![name(row), context(row)].join(' ').toLowerCase().includes(term)) continue;
-      const entry = button(
-        '',
-        () => {
-          const offset = list.scrollTop;
-          write(row, () => recent(rows, offset));
-        },
-        'thread',
-      );
-      const caption = el('span');
-      caption.append(el('strong', name(row)), el('small', context(row)));
-      const date = new Date(row.updated);
-      const when =
-        row.state === 'running'
-          ? t.active
-          : Number.isNaN(+date)
-            ? ''
-            : date.toLocaleDateString(zh ? 'zh-CN' : 'en', { month: 'short', day: 'numeric' });
-      entry.append(icon(row), caption, el('small', when, row.state === 'running' ? 'active' : ''));
-      list.append(entry);
-    }
-    if (!list.childElementCount) list.append(el('p', t.empty, 'empty'));
-  };
-  update();
-  list.scrollTop = scrollTop;
-  search.oninput = update;
-  search.onkeydown = (event) => {
-    if (
-      event.key !== 'Enter' ||
-      event.isComposing ||
-      event.keyCode === 229 ||
-      event.ctrlKey ||
-      event.metaKey
-    )
-      return;
-    event.preventDefault();
-    if (!event.repeat) list.querySelector('button.thread')?.click();
-  };
-  search.focus();
-}
 function deliveryMenu() {
   const group = el('div', undefined, 'delivery');
   const menu = el('div', undefined, 'options');
@@ -514,20 +471,31 @@ function deliveryMenu() {
   return trigger;
 }
 
-function write(row, goBack = () => leave('back')) {
-  reset(name(row), context(row), goBack);
+function write(row) {
+  reset(creating ? t.title : name(row), creating ? t.workspaceLabel : context(row), goBack);
+  keyboard.hidden = !creating;
   const text = el('textarea');
-  text.placeholder = t.placeholder;
+  text.placeholder = creating ? t.firstMessage : t.placeholder;
+  text.value = draft;
   content.append(text);
-  const delivery = deliveryMenu();
-  commit(t.send, 'send', () => ({ id: row.id, mode: delivery.value, text: text.value }));
+  if (creating) {
+    const agent = el('span', undefined, 'agent');
+    agent.append(icon(row), el('strong', row.harness));
+    actions.append(agent);
+    commit(t.send, 'create', () => ({ text: text.value }));
+  } else {
+    const delivery = deliveryMenu();
+    commit(t.send, 'send', () => ({ id: row.id, mode: delivery.value, text: text.value }));
+  }
   text.oninput = () => {
-    dirty = !!text.value.trim();
+    draft = text.value;
+    dirty = !!draft.trim();
     submit.disabled = !dirty;
   };
   text.oninput();
   status(t.hint);
   text.focus();
+  text.setSelectionRange(draft.length, draft.length);
 }
 function promptField(field, index) {
   const block = el('fieldset'),
@@ -577,7 +545,7 @@ function promptField(field, index) {
   };
 }
 async function questions(row) {
-  reset(name(row), context(row), () => leave('back'));
+  reset(name(row), context(row), goBack);
   const token = generation;
   status(t.loading);
   const reload = button(t.retry, () => cancel(() => questions(row)));
@@ -632,23 +600,21 @@ async function questions(row) {
   }
 }
 async function start() {
-  reset(t.title, '', mode === 'recent' ? undefined : () => leave('back'));
+  reset(creating ? t.title : t.loading, '', goBack);
   const token = generation;
-  keyboard.hidden = mode !== 'recent';
   status(t.loading);
   try {
-    const { targets } = await request('list');
+    const row = creating ? await request('new') : (await request('target')).target;
     if (token !== generation) return;
-    if (mode === 'recent') recent(targets);
-    else if (mode === 'answer') await questions(targets[0]);
-    else write(targets[0]);
+    if (mode === 'answer') await questions(row);
+    else write(row);
   } catch (e) {
     if (token !== generation) return;
     showError(e);
     actions.append(button(t.retry, start));
   }
 }
-// Keep the previous screen visible until the reply is ready for input.
+// Keep the previous screen visible until the editor is ready for input.
 const startup = start();
-if (mode === 'reply') await startup;
+if (mode !== 'answer') await startup;
 await request('ready').catch(() => status(t.unavailable, true));

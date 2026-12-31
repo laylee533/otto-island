@@ -2,16 +2,16 @@
   "manifestVersion": 2,
   "id": "ch-progress-island",
   "name": { "en": "Otto Island", "zh-CN": "Otto Island" },
-  "version": "1.6.4",
+  "version": "1.7.0",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/otto-island",
   "description": {
-    "en": "Track CodexHost sessions at the top of your screen. Use custom shortcuts to find a thread, send a reply or answer a question.",
-    "zh-CN": "贴顶查看多会话进度，用自定义快捷键搜索会话、追加消息，直接在岛上回答问题。"
+    "en": "Track CodexHost sessions at the top of your screen. Start a new session with a custom shortcut, reply to a task or answer a question.",
+    "zh-CN": "贴顶查看多会话进度，用自定义快捷键开启新会话，在岛上回复和回答问题。"
   },
   "details": {
-    "en": "On macOS and Windows, hover to see each agent’s latest action, elapsed time and plan steps. Click ↩ to reply and Back to return to the list. CH queues messages when busy, or you can choose Steer now. Answer questions on the island and open approvals in CH.\n\nClick ＋ Quick message below the session list or press Ctrl+Shift+Space in CH to search up to 50 recent local sessions. Press Enter to select the first match. In the message box, Enter adds a line and Cmd+Enter or Ctrl+Enter sends.\n\nOpen Quick message → Shortcuts to record your own combination. The macOS top-edge panel also supports a global shortcut, Option+Space by default. Disable either shortcut independently or restore the defaults.",
-    "zh-CN": "macOS 和 Windows 支持贴顶显示。悬停查看每个 Agent 的最新操作、用时和计划步骤。点 ↩ 追加消息，左下角可切换「忙时排队」和「立即调整」。点「返回」回到原列表。待回答时可在岛上选择或输入答案，权限审批点「前往审批」回到 CH 处理。\n\n点列表底部的「＋ 快速消息」或在 CH 内按 Ctrl+Shift+空格，搜索最近 50 个本机会话。搜索框按回车选中首条结果，消息框按回车换行，按 ⌘+回车或 Ctrl+回车发送。\n\n打开「快速消息 → 快捷键」，点击要修改的组合，按下新组合后保存。macOS 贴顶模式还支持全局唤起，默认 ⌥ 空格。两个快捷键可以分别关闭，也可恢复默认。"
+    "en": "On macOS and Windows, hover to see each agent’s latest action, elapsed time and plan steps. Click ↩ to reply and Back to return to the list. CH queues messages when busy, or you can choose Steer now. Answer questions on the island and open approvals in CH.\n\nClick ＋ New session or press Ctrl+Shift+Space in CH. Write the first message and send with Cmd+Enter or Ctrl+Enter. Enter adds a line. CH opens the new session in a separate workspace with the agent shown below the message.\n\nOpen New session → Shortcuts to record your own combination. The macOS top-edge panel also supports a global shortcut, Option+Space by default. Disable either shortcut independently or restore the defaults.",
+    "zh-CN": "macOS 和 Windows 支持贴顶显示。悬停查看每个 Agent 的最新操作、用时和计划步骤。点 ↩ 追加消息，左下角可切换「忙时排队」和「立即调整」。点「返回」回到原列表。待回答时可在岛上选择或输入答案，权限审批点「前往审批」回到 CH 处理。\n\n点「＋ 新会话」或在 CH 内按 Ctrl+Shift+空格，直接输入第一条消息。回车换行，⌘+回车或 Ctrl+回车发送。发送后使用左下角显示的 Agent 创建独立工作目录并在 CH 打开新会话。\n\n打开「新会话 → 快捷键」，点击要修改的组合，按下新组合后保存。macOS 贴顶模式还支持全局唤起，默认 ⌥ 空格。两个快捷键可以分别关闭，也可恢复默认。"
   },
   "categories": ["workflow", "interface"],
   "icon": "assets/icon.png",
@@ -32,14 +32,14 @@
       "key": "shortcut",
       "type": "string",
       "default": "Option+Space",
-      "label": { "en": "Quick message shortcut (macOS top edge)", "zh-CN": "快速消息全局快捷键（macOS 贴顶）" },
-      "description": { "en": "Select Shortcuts in Quick message to record, or type e.g. Cmd+Shift+K. Enter off to disable.", "zh-CN": "在快速消息里点「快捷键」录制，或填入 Cmd+Shift+K 等组合。填 off 关闭。" }
+      "label": { "en": "New session shortcut (macOS top edge)", "zh-CN": "新会话全局快捷键（macOS 贴顶）" },
+      "description": { "en": "Select Shortcuts in New session to record, or type e.g. Cmd+Shift+K. Enter off to disable.", "zh-CN": "在新会话里点「快捷键」录制，或填入 Cmd+Shift+K 等组合。填 off 关闭。" }
     },
     {
       "key": "localShortcut",
       "type": "string",
       "default": "Ctrl+Shift+Space",
-      "label": { "en": "Quick message shortcut in CH", "zh-CN": "快速消息快捷键（CH 窗口内）" },
+      "label": { "en": "New session shortcut in CH", "zh-CN": "新会话快捷键（CH 窗口内）" },
       "description": { "en": "Use Ctrl, Alt or Cmd with a key, optionally adding Shift. Enter off to disable.", "zh-CN": "用 Ctrl、Alt 或 Cmd 搭配主键，可加 Shift。例如 Ctrl+Alt+K，填 off 关闭。" }
     },
     {

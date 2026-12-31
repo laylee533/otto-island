@@ -1,7 +1,8 @@
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
-import { thread } from './desktop.mjs';
+import { randomUUID } from 'node:crypto';
+import { lstat, mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { hostCommand } from './desktop.mjs';
 
 const validId = (id) => typeof id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(id);
 const nonempty = (value) => typeof value === 'string' && !!value.trim();
@@ -80,7 +81,7 @@ function resultFor(item, values) {
 }
 
 async function pending(id, signal) {
-  const data = await thread(['read', id], signal);
+  const data = await hostCommand(['thread', 'read', id], signal);
   if (data.threadId !== id) problem('stale');
   return (data.pendingQuestions || []).map((item) => question(item, id)).filter(Boolean);
 }
@@ -95,8 +96,8 @@ async function answer(id, item, values, signal) {
   try {
     const path = join(dir, 'answer.json');
     await writeFile(path, JSON.stringify(result), { mode: 0o600, signal });
-    const receipt = await thread(
-      ['answer', id, '--interaction=' + item.interactionId, '--answers-file', path],
+    const receipt = await hostCommand(
+      ['thread', 'answer', id, '--interaction=' + item.interactionId, '--answers-file', path],
       signal,
     );
     if (receipt.threadId !== id || receipt.interactionId !== item.interactionId) problem('uncertain');
@@ -113,6 +114,7 @@ export function failure(error, write) {
     const reply = JSON.parse(error.stderr);
     code = reply.error?.code || reply.code;
   } catch {}
+  if (code === 'HARNESS_NOT_FOUND') return 'agentMissing';
   if (code === 'QUESTION_NOT_PENDING') return 'stale';
   if (code === 'MAILBOX_FULL') return 'full';
   if (code === 'THREAD_BUSY') return 'busy';
@@ -122,59 +124,121 @@ export function failure(error, write) {
   return write ? 'uncertain' : 'unavailable';
 }
 
-// One editor holds its own target set. Never resolve a submission via the current focus.
+async function hostSettings(file) {
+  const root = process.env.CODEXHOST_DATA_DIR || join(homedir(), '.codexhost');
+  try {
+    return JSON.parse(await readFile(join(root, file), 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    problem('unavailable');
+  }
+}
+
+// The local CLI requires an explicit workspace even for a projectless chat.
+async function newWorkspace() {
+  const settings = await hostSettings('projectless-workspace-settings-v1.json');
+  const root = settings.root ?? join(homedir(), 'Documents', 'Codex');
+  if (typeof root !== 'string' || !isAbsolute(root)) problem('workspace');
+  const date = new Date();
+  const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((value) => String(value).padStart(2, '0'))
+    .join('-');
+  const folder = join(root, day);
+  try {
+    for (const path of [root, folder]) {
+      await mkdir(path, { recursive: true, mode: 0o700 });
+      if (!(await lstat(path)).isDirectory()) problem('workspace');
+    }
+    return await mkdtemp(join(folder, 'new-chat-'));
+  } catch {
+    problem('workspace');
+  }
+}
+
+function validateMessage(text) {
+  if (!nonempty(text) || Buffer.byteLength(text) > 262144) problem('invalid');
+}
+
+// Bind the selected agent and request ID to this draft, even if CH changes focus.
+function newSession(signal) {
+  const requestId = randomUUID();
+  let harnessId,
+    cwd,
+    submitted = false;
+  return async (action, params) => {
+    if (signal.aborted) problem('stale');
+    if (action === 'new') {
+      if (!harnessId) {
+        const prefs = await hostSettings('harness-preferences-v1.json');
+        const agent = prefs.scopes?.external?.newThread?.lastHarness ?? 'codex';
+        if (typeof agent !== 'string' || !/^[a-z][a-z0-9._-]{0,127}$/.test(agent))
+          problem('unavailable');
+        harnessId = agent;
+      }
+      return { harnessId };
+    }
+    if (action !== 'create' || !harnessId || params.id !== undefined) problem('invalid');
+    if (submitted) problem('busy');
+    validateMessage(params.text);
+    submitted = true;
+    try {
+      cwd ??= await newWorkspace();
+      const result = await hostCommand(
+        [
+          'delegate',
+          'start',
+          '--harness',
+          harnessId,
+          '--cwd',
+          cwd,
+          '--task-file',
+          '-',
+          '--watch',
+          'false',
+          '--request-id',
+          requestId,
+        ],
+        signal,
+        params.text,
+        40000,
+      );
+      if (!validId(result.threadId) || result.harnessId !== harnessId) problem('uncertain');
+      return { receipt: 'created', threadId: result.threadId };
+    } catch (error) {
+      if (failure(error, true) !== 'uncertain') submitted = false;
+      throw error;
+    }
+  };
+}
+
 export function messages(row, signal) {
-  const targets = new Map();
-  if (row)
-    targets.set(row.threadId, {
-      id: row.threadId,
-      title: row.title || row.project,
-      project: row.project,
-      harness: row.harness?.name,
-      harnessId: row.harness?.id,
-      state: row.state,
-    });
+  if (!row) return newSession(signal);
+  const target = {
+    id: row.threadId,
+    title: row.title || row.project,
+    project: row.project,
+    harness: row.harness?.name,
+  };
   let receipt;
   return async function request(action, params) {
     if (signal.aborted) problem('stale');
-    if (action === 'list') {
-      if (!row && !targets.size) {
-        const data = await thread(['list', '--sort', 'recency-desc', '--limit', '50'], signal);
-        for (const item of data.threads) {
-          if (!validId(item.threadId) || item.archived || item.readOnly) continue;
-          targets.set(item.threadId, {
-            id: item.threadId,
-            title: item.title,
-            project: item.cwd && basename(item.cwd),
-            harness: item.harnessId,
-            harnessId: item.harnessId,
-            state: item.status,
-            updated: item.recencyAt || item.updatedAt,
-          });
-        }
-      }
-      return { targets: [...targets.values()] };
-    }
+    if (action === 'target') return { target };
     const { id } = params;
-    if (!validId(id) || !targets.has(id)) problem('stale');
-    if (action === 'questions' && id === row?.threadId) {
+    if (!validId(id) || id !== target.id) problem('stale');
+    if (action === 'questions') {
       const questions = await pending(id, signal);
       return { questions };
     }
     if (receipt) problem('busy');
     if (action === 'answer') {
       const item = params.item;
-      if (!item || id !== row?.threadId || !Array.isArray(item.fields)) problem('stale');
+      if (!item || !Array.isArray(item.fields)) problem('stale');
       receipt = await answer(id, item, params.values, signal);
     } else if (action === 'send') {
-      if (
-        !nonempty(params.text) ||
-        Buffer.byteLength(params.text) > 262144 ||
-        !['mailbox', 'steer'].includes(params.mode)
-      )
-        problem('invalid');
-      const result = await thread(
-        ['send', id, '--message-file', '-', '--' + params.mode, 'true'],
+      validateMessage(params.text);
+      if (!['mailbox', 'steer'].includes(params.mode)) problem('invalid');
+      const result = await hostCommand(
+        ['thread', 'send', id, '--message-file', '-', '--' + params.mode, 'true'],
         signal,
         params.text,
         40000,

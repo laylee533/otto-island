@@ -33,14 +33,14 @@ main {
 }
 header,
 #actions,
-.thread,
+.agent,
 label {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 header > div,
-.thread > span:nth-child(2) {
+.agent {
   flex: 1;
   min-width: 0;
 }
@@ -92,7 +92,6 @@ button {
   padding: 8px 12px;
 }
 button:hover,
-.thread:hover,
 label:hover {
   background: #30353d;
 }
@@ -166,8 +165,7 @@ header button {
   color: var(--green);
   border-color: var(--green);
 }
-textarea,
-input[type='search'] {
+textarea {
   width: 100%;
   padding: 11px 12px;
   background: #1f2228;
@@ -182,31 +180,15 @@ input[type='search'] {
   flex: 1;
   font-size: 14px;
 }
-input[type='search'] {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 7px 10px;
+.agent {
+  gap: 7px;
+  color: var(--grey);
 }
-.sessions {
-  overflow: auto;
-  scrollbar-width: thin;
-  flex: 1;
-}
-.thread {
-  width: 100%;
-  text-align: left;
-  padding: 10px 9px;
-  background: none;
-}
-.thread strong {
-  font-size: 13px;
-  font-weight: 550;
-}
-.thread small.active {
-  color: var(--green);
+.agent strong {
+  font-weight: 500;
 }
 .icon {
+  flex: none;
   width: 27px;
   height: 27px;
   border-radius: 8px;
@@ -223,11 +205,6 @@ input[type='search'] {
 }
 .icon:has(img) {
   background: transparent;
-}
-.empty {
-  padding: 14px;
-  text-align: center;
-  color: var(--grey);
 }
 fieldset {
   min-width: 0;

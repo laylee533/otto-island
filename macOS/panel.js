@@ -788,7 +788,7 @@ ObjC.registerSubclass({
         if (editor || !expanded) return;
         const index = Number(button.tag);
         if (index === -1) {
-          send({ write: {} });
+          send({ write: { fromList: true } });
           return;
         }
         const row = rows[index];

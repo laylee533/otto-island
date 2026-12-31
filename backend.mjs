@@ -134,15 +134,16 @@ export async function activate(ctx) {
   const abort = new AbortController();
   let reading = 0;
 
-  function compose({ id } = {}) {
+  function compose({ id, fromList = false } = {}) {
     if (closed || editor) return false;
     const row = id === undefined ? undefined : rows.find((item) => item.threadId === id);
     if (id !== undefined && !row) return false;
     if (row?.pending === 'approval' && row.state === 'waiting') return false;
     const key = randomBytes(16).toString('hex');
     const language = settings.language || 'auto';
-    const mode = row?.state === 'waiting' ? 'answer' : row ? 'reply' : 'recent';
+    const mode = row?.state === 'waiting' ? 'answer' : row ? 'reply' : 'new';
     const params = new URLSearchParams({ key, language, mode });
+    if (fromList) params.set('fromList', '1');
     editor = {
       key,
       id,
@@ -175,7 +176,7 @@ export async function activate(ctx) {
     res.setHeader('Content-Type', 'application/json');
     const session = editor;
     if (!session || req.headers['content-type'] !== 'application/json') return res.writeHead(403).end();
-    const write = action === 'send' || action === 'answer';
+    const write = action === 'send' || action === 'answer' || action === 'create';
     let acquired = false;
     try {
       let text = '';
@@ -197,7 +198,7 @@ export async function activate(ctx) {
       if (session.writing) return res.end(JSON.stringify({ error: 'busy' }));
       if (action === 'close' || action === 'back') {
         res.end('{}');
-        closeEditor(action === 'back' && !!session.id);
+        closeEditor(action === 'back');
         return;
       }
       if (action === 'open' && session.id) {
@@ -219,12 +220,18 @@ export async function activate(ctx) {
         return res.end(JSON.stringify(result));
       }
       const result = await session.request(action, params);
-      if (result.targets && !session.id) {
-        await Promise.all(
-          result.targets.map(async (target) => {
-            if (await icons.ready(target.harnessId)) target.icon = target.harnessId;
-          }),
-        );
+      if (result.harnessId) {
+        const agent = await icons.describe(result.harnessId);
+        result.harness = agent.name;
+        result.icon = agent.icon;
+      }
+      if (result.receipt === 'created' && editor === session) {
+        // Navigation can fail after CH has already accepted the first turn.
+        try {
+          await ctx.windows.showHost('/?session=' + encodeURIComponent(result.threadId));
+        } catch {
+          result.receipt = 'createdInBackground';
+        }
       }
       res.end(JSON.stringify(result));
       if (write) wake();
@@ -539,7 +546,7 @@ export async function activate(ctx) {
           ? undefined
           : rows.find((r) => encodeURIComponent(r.threadId) === path.slice(6));
       if (path !== 'compose' && !row) return res.writeHead(404).end();
-      return res.writeHead(compose({ id: row?.threadId }) ? 204 : 409).end();
+      return res.writeHead(compose({ id: row?.threadId, fromList: true }) ? 204 : 409).end();
     }
     if (path === 'hover/on' || path === 'hover/off') {
       if (visible && clients.size) setHover('web', path === 'hover/on');

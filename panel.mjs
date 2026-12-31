@@ -40,7 +40,7 @@ function edit(url, height, ready, returning) {
     hovering = false;
     stopTimer();
     const frame = document.createElement('iframe');
-    frame.title = words.compose;
+    frame.title = words.name;
     frame.height = height;
     frame.src = url;
     host.append(frame);

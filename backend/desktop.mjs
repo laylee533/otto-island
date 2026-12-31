@@ -20,8 +20,21 @@ const cli =
     process.platform === 'darwin' && '/Applications/codexhost.app/Contents/MacOS/codexhost',
   ].find((file) => file && existsSync(file)) || (windows ? 'codexhost.exe' : 'codexhost');
 
-export async function thread(args, signal, input, timeout = 12000) {
-  const job = run(cli, ['thread', ...args, '--format', 'json'], {
+export async function hostCommand(args, signal, input, timeout = 12000) {
+  const env = { ...process.env };
+  // A desktop launch can inherit shell context. New chats belong to the local
+  // client, never to a thread that happened to launch the shell.
+  if (args[0] === 'delegate') {
+    for (const name of Object.keys(env)) {
+      if (
+        /(^|_)CODEXHOST_(THREAD_ID|RUNTIME_TOKEN|RUNTIME_ENDPOINT)$/.test(name) ||
+        name === 'CODEX_THREAD_ID'
+      )
+        delete env[name];
+    }
+  }
+  const job = run(cli, [...args, '--format', 'json'], {
+    env,
     timeout,
     maxBuffer: 2 * 1024 * 1024,
     windowsHide: true,
@@ -44,7 +57,7 @@ export async function readResult(id, turnId, signal) {
     if (wait) await delay(wait, undefined, { signal });
     let data;
     try {
-      data = await thread(['read', id], signal, undefined, 2500);
+      data = await hostCommand(['thread', 'read', id], signal, undefined, 2500);
     } catch (error) {
       // The host may briefly report an unavailable thread while persisting a fast turn.
       if (signal.aborted || !Number.isInteger(error.code) || attempt === delays.length - 1) throw error;
