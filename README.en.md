@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/icon.png" alt="" width="74"></p>
 <h1 align="center">Otto Island</h1>
 <p align="center">See what your CodexHost sessions are doing and jump straight to the one that needs you.</p>
-<p align="center"><a href="README.md">简体中文</a> · <b>English</b> · <a href="https://github.com/laylee533/ch-progress-island/releases/latest/download/ch-progress-island.zip">Download ZIP</a> · <a href="https://github.com/laylee533/ch-progress-island/releases">Releases</a></p>
+<p align="center"><a href="README.md">简体中文</a> · <b>English</b> · <a href="https://github.com/laylee533/otto-island/releases/latest/download/ch-progress-island.zip">Download ZIP</a> · <a href="https://github.com/laylee533/otto-island/releases">Releases</a></p>
 
 <p align="center"><img src="assets/overview-en.png" width="656" alt="A report awaiting a decision above two running sessions for search and mobile layout"></p>
 
@@ -55,13 +55,13 @@ Screenshots show the actual panel with sample sessions on a presentation backgro
 
 ## Install
 
-1. Download [ch-progress-island.zip](https://github.com/laylee533/ch-progress-island/releases/latest/download/ch-progress-island.zip) and keep it zipped.
+1. Download [ch-progress-island.zip](https://github.com/laylee533/otto-island/releases/latest/download/ch-progress-island.zip) and keep it zipped.
 2. In **CodexHost Desktop → Plugins → Import plugin**, select the ZIP and enable **Otto Island**.
 3. Start a local session. The panel stays hidden while idle and normally appears on the next activity check.
 
 Requires the CodexHost desktop shell with managed extension windows and the activity API. Tested on macOS 27.3 with CodexHost 0.70.0. Windows and Linux still need on-device verification. CodexHost supplies the runtime. You can install the ZIP directly without Kitty Tools, Swift tooling, Python, a separate Node.js installation, hooks or API keys.
 
-**Upgrading from v1.2.0**　If you installed the Swift panel manually, run `bash macOS/install.sh --uninstall` once in the extracted [v1.2.0 source](https://github.com/laylee533/ch-progress-island/archive/refs/tags/v1.2.0.zip) to remove the old panel and login item. ZIP-only users can update directly.
+**Upgrading from v1.2.0**　If you installed the Swift panel manually, run `bash macOS/install.sh --uninstall` once in the extracted [v1.2.0 source](https://github.com/laylee533/otto-island/archive/refs/tags/v1.2.0.zip) to remove the old panel and login item. ZIP-only users can update directly.
 
 ### Settings
 
@@ -119,6 +119,6 @@ On macOS, the system `/usr/bin/osascript` runs the bundled `macOS/panel.js`. Dis
 
 ## Feedback and credits
 
-Include your OS, CodexHost and extension versions and steps to reproduce. Redact private conversation details from screenshots. [Report an issue](https://github.com/laylee533/ch-progress-island/issues)
+Include your OS, CodexHost and extension versions and steps to reproduce. Redact private conversation details from screenshots. [Report an issue](https://github.com/laylee533/otto-island/issues)
 
 Open Island inspired the interaction. Pet Companion demonstrated CodexHost managed windows and thread navigation. Thanks to both projects and the CodexHost extension maintainers. [Open Island](https://github.com/Octane0411/open-vibe-island) · [Pet Companion](https://github.com/dooublemai-boop/codexhost-pet-companion) · [CodexHost extension API](https://github.com/BytePioneer-AI/codex-host/blob/main/docs/architecture/desktop-ui-extensions.md)

@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/icon.png" alt="" width="74"></p>
 <h1 align="center">Otto Island</h1>
 <p align="center">用桌面浮窗或 macOS 顶栏查看 CodexHost 进度。看一眼任务进展，点一下回到需要你的会话。</p>
-<p align="center"><b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://github.com/laylee533/ch-progress-island/releases/latest/download/ch-progress-island.zip">下载插件 ZIP</a> · <a href="https://github.com/laylee533/ch-progress-island/releases">版本记录</a></p>
+<p align="center"><b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://github.com/laylee533/otto-island/releases/latest/download/ch-progress-island.zip">下载插件 ZIP</a> · <a href="https://github.com/laylee533/otto-island/releases">版本记录</a></p>
 
 <p align="center"><img src="assets/overview-zh.png" width="656" alt="Otto Island 展开后，周报等待确认，搜索优化与移动端适配正在执行"></p>
 
@@ -55,13 +55,13 @@ Windows 版通过 CH 桌面壳的透明窗口贴在屏幕顶边，收起后宽 2
 
 ## 安装
 
-1. 下载 [ch-progress-island.zip](https://github.com/laylee533/ch-progress-island/releases/latest/download/ch-progress-island.zip)，保留 ZIP 格式。
+1. 下载 [ch-progress-island.zip](https://github.com/laylee533/otto-island/releases/latest/download/ch-progress-island.zip)，保留 ZIP 格式。
 2. 在 **CodexHost 桌面客户端 → 插件 → 导入插件** 中选择 ZIP，确认「Otto Island」已启用。
 3. 开始一个本机任务。空闲时浮窗隐藏，新任务通常在下一次活动检查时出现。
 
 需要带托管浮窗和活动摘要接口的 CodexHost 桌面壳。已在 macOS 27.3、CodexHost 0.70.0 上验证。Windows 和 Linux 尚待实机验证。独立安装即可使用，运行时由 CodexHost 提供，免装 Kitty Tools、Swift 工具链、Python、外部 Node.js，也免配 Hooks 和 API Key。
 
-**从 v1.2.0 升级**　曾手动安装 Swift 面板的用户可在解压的 [v1.2.0 源码](https://github.com/laylee533/ch-progress-island/archive/refs/tags/v1.2.0.zip) 根目录执行一次 `bash macOS/install.sh --uninstall`，移除旧面板及登录启动项。此前只导入 ZIP 的用户直接更新即可。
+**从 v1.2.0 升级**　曾手动安装 Swift 面板的用户可在解压的 [v1.2.0 源码](https://github.com/laylee533/otto-island/archive/refs/tags/v1.2.0.zip) 根目录执行一次 `bash macOS/install.sh --uninstall`，移除旧面板及登录启动项。此前只导入 ZIP 的用户直接更新即可。
 
 ### 插件设置
 
@@ -119,6 +119,6 @@ macOS 通过系统 `/usr/bin/osascript` 运行包内的 `macOS/panel.js`，使�
 
 ## 反馈与致谢
 
-反馈问题时请附上系统、CodexHost 和插件版本、复现步骤，截图请遮住私人会话内容。[提交反馈](https://github.com/laylee533/ch-progress-island/issues)
+反馈问题时请附上系统、CodexHost 和插件版本、复现步骤，截图请遮住私人会话内容。[提交反馈](https://github.com/laylee533/otto-island/issues)
 
 交互设计参考 Open Island，浮窗与会话跳转的实现思路参考 Pet Companion。感谢两个项目和 CodexHost 扩展接口的维护者。[Open Island](https://github.com/Octane0411/open-vibe-island) · [Pet Companion](https://github.com/dooublemai-boop/codexhost-pet-companion) · [CodexHost 扩展文档](https://github.com/BytePioneer-AI/codex-host/blob/main/docs/architecture/desktop-ui-extensions.md)

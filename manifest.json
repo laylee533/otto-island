@@ -4,7 +4,7 @@
   "name": { "en": "Otto Island", "zh-CN": "Otto Island" },
   "version": "1.5.0",
   "author": "laylee533",
-  "repository": "https://github.com/laylee533/ch-progress-island",
+  "repository": "https://github.com/laylee533/otto-island",
   "description": {
     "en": "Follow local CodexHost sessions in a floating pill. Hover for live Codex progress, spot requests for input and jump back to a thread.",
     "zh-CN": "在桌面浮窗里查看本机任务，悬停阅读 Codex 实时进度，优先处理等待审批和回答的会话，点击卡片直达原会话。"
