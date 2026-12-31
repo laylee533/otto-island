@@ -14,8 +14,7 @@ define({
       selected = id;
       if (id)
         api.backend.invoke('opened', { threadId: id }).catch(() => {
-          if (!api.signal.aborted)
-            console.warn('Session Island could not dismiss the completed session');
+          if (!api.signal.aborted) console.warn('Otto Island could not dismiss the completed session');
         });
     }
     const observer = new MutationObserver(sync);

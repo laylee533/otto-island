@@ -34,11 +34,12 @@ const reduceMotion = () => $.NSWorkspace.sharedWorkspace.accessibilityDisplaySho
 // Bridge CGColor as an object so JXA preserves it inside the layer's NSArray.
 ObjC.bindFunction('CGColorCreateGenericRGB', ['id', ['double', 'double', 'double', 'double']]);
 const black = $.CGColorCreateGenericRGB(0, 0, 0, 1);
-const dim = $.CGColorCreateGenericRGB(0, 0, 0, 0.72);
+const clear = $.CGColorCreateGenericRGB(0, 0, 0, 0);
 const gradient = $.NSMutableArray.array;
-gradient.addObject(dim);
+gradient.addObject(clear);
 gradient.addObject(black);
-gradient.addObject(dim);
+gradient.addObject(black);
+gradient.addObject(clear);
 const reveal = $.CALayer.layer;
 reveal.setValueForKey(black, 'backgroundColor');
 reveal.anchorPoint = $.CGPointMake(0.5, 1);
@@ -47,52 +48,111 @@ reveal.cornerRadius = 15;
 root.layer.mask = reveal;
 let closing;
 
-// Animate only the clipping boundary. The text stays at native resolution throughout.
+// The header and clip share a timing curve, including when hover reverses mid-flight.
+const fadeOut = 0.07;
+function transition(layer, key, from, to, duration, delay = 0) {
+  const animation = $.CABasicAnimation.animationWithKeyPath(key);
+  animation.fromValue = from;
+  animation.toValue = to;
+  animation.duration = duration;
+  animation.timingFunction = $.CAMediaTimingFunction.functionWithControlPoints(0.25, 0.72, 0.3, 1);
+  if (delay) animation.beginTime = $.CACurrentMediaTime() + delay;
+  animation.fillMode = $.kCAFillModeBoth;
+  animation.removedOnCompletion = expanded;
+  layer.addAnimationForKey(animation, key);
+}
 function resizeMask(width, height, duration) {
   const live = reveal.presentationLayer;
   const previous = live.isNil() ? reveal.bounds.size : live.bounds.size;
   $.CATransaction.begin;
   $.CATransaction.setDisableActions(true);
-  reveal.position = $.CGPointMake(root.bounds.size.width / 2, root.bounds.size.height);
+  const canvas = root.bounds.size;
+  reveal.position = $.CGPointMake(canvas.width / 2, canvas.height);
   reveal.bounds = rect(0, 0, width, height);
+  const heading = [title, icon, count];
+  const light = highlights.get(count);
+  if (light) heading.push(light);
   if (duration) {
-    const resize = $.CABasicAnimation.animationWithKeyPath('bounds.size');
-    resize.fromValue = $.NSValue.valueWithSize(previous);
-    resize.duration = duration;
-    resize.timingFunction = $.CAMediaTimingFunction.functionWithControlPoints(0.19, 0.85, 0.26, 1);
-    reveal.addAnimationForKey(resize, 'resize');
-  } else reveal.removeAnimationForKey('resize');
+    const delay = expanded ? 0 : fadeOut;
+    transition(
+      reveal,
+      'bounds.size',
+      $.NSValue.valueWithSize(previous),
+      $.NSValue.valueWithSize(reveal.bounds.size),
+      duration,
+      delay,
+    );
+    for (const item of heading) {
+      const side = item === count || item === light ? -1 : 1;
+      const start = (side * (canvas.width - previous.width)) / 2;
+      const end = (side * (canvas.width - width)) / 2;
+      transition(item.layer, 'transform.translation.x', $(start), $(end), duration, delay);
+    }
+    const liveList = scroll.layer.presentationLayer;
+    const opacity = liveList.isNil() || liveList.hidden ? 0 : liveList.opacity;
+    scroll.alphaValue = expanded ? 1 : 0;
+    transition(
+      scroll.layer,
+      'opacity',
+      $(opacity),
+      $(scroll.alphaValue),
+      expanded ? 0.12 : fadeOut,
+      expanded ? 0.14 : 0,
+    );
+  } else {
+    reveal.removeAnimationForKey('bounds.size');
+    for (const item of heading) item.layer.removeAnimationForKey('transform.translation.x');
+    scroll.layer.removeAnimationForKey('opacity');
+    scroll.alphaValue = expanded ? 1 : 0;
+  }
   $.CATransaction.commit;
 }
 
 // Core Animation moves the highlight across the glyphs without a JS frame loop.
+const highlights = new WeakMap();
 function shine(label, running) {
-  if (!label.wantsLayer) label.wantsLayer = true;
+  let light = highlights.get(label);
   if (!running || reduceMotion()) {
-    label.layer.mask = $();
+    if (light) {
+      light.removeFromSuperview;
+      highlights.delete(label);
+    }
     return;
   }
-  const existing = label.layer.mask;
-  if (!existing.isNil() && $.NSEqualRects(existing.frame, label.bounds)) return;
+  if (light) {
+    light.stringValue = label.stringValue;
+    if ($.NSEqualRects(light.frame, label.frame)) return;
+  } else {
+    light = $.NSTextField.labelWithString(label.stringValue);
+    light.font = label.font;
+    light.alignment = label.alignment;
+    light.textColor = color(0xfff6e6);
+    light.wantsLayer = true;
+    label.superview.addSubviewPositionedRelativeTo(light, $.NSWindowAbove, label);
+    highlights.set(label, light);
+  }
+  light.frame = label.frame;
   const mask = $.CAGradientLayer.layer;
-  mask.frame = label.bounds;
+  const width = 26;
+  mask.frame = rect(-width, 0, width, label.bounds.size.height);
   mask.colors = gradient;
-  mask.startPoint = $.CGPointMake(0, 0.5);
-  mask.endPoint = $.CGPointMake(1, 0.5);
-  const sweep = $.CABasicAnimation.animationWithKeyPath('locations');
-  sweep.fromValue = $([-0.6, -0.3, 0]);
-  sweep.toValue = $([1.8, 2.1, 2.4]);
-  sweep.duration = 2.6;
+  mask.locations = $([0, 0.4, 0.6, 1]);
+  mask.startPoint = $.CGPointMake(0, 0.35);
+  mask.endPoint = $.CGPointMake(1, 0.65);
+  const sweep = $.CABasicAnimation.animationWithKeyPath('transform.translation.x');
+  sweep.fromValue = $(Math.max(0, label.bounds.size.width - label.intrinsicContentSize.width - 4));
+  sweep.toValue = $(label.bounds.size.width + width + 12);
+  sweep.duration = 1.65;
   sweep.repeatCount = 1e9;
   mask.addAnimationForKey(sweep, 'shine');
-  label.layer.mask = mask;
+  light.layer.mask = mask;
 }
 const colors = {
-  running: 0x68e3c3,
-  waiting: 0xffbf68,
-  completed: 0x91baff,
-  failed: 0xff8380,
-  interrupted: 0xa7aebb,
+  running: 0xff8759,
+  waiting: 0xffd36f,
+  completed: 0xf8eddb,
+  failed: 0xff686e,
+  interrupted: 0xbaafa6,
 };
 function color(rgb) {
   return $.NSColor.colorWithSRGBRedGreenBlueAlpha(
@@ -139,9 +199,15 @@ let rows = [],
 const body = rounded(root, 0x000000, 15);
 const cap = rounded(root, 0x000000, 0);
 const title = label(root, 12, $.NSFontWeightMedium, 0xffffff);
-const count = label(root, 11, $.NSFontWeightSemibold, 0x68e3c3, true);
-const bars = [9, 16, 12].map(() => rounded(root, 0x68e3c3, 1.5));
+const count = label(root, 11, $.NSFontWeightSemibold, colors.running, true);
+const icon = $.NSImageView.alloc.initWithFrame(rect(0, 0, 18, 18));
+icon.image = $.NSImage.alloc.initWithContentsOfFile(
+  $.NSProcessInfo.processInfo.environment.objectForKey('OTTO_ICON'),
+);
+icon.imageScaling = $.NSImageScaleProportionallyUpOrDown;
+root.addSubview(icon);
 const scroll = $.NSScrollView.alloc.initWithFrame(rect(0, 0, 1, 1));
+for (const view of [title, count, icon, scroll]) view.wantsLayer = true;
 scroll.drawsBackground = false;
 scroll.hasVerticalScroller = true;
 scroll.autohidesScrollers = true;
@@ -160,14 +226,14 @@ function action(parent, index) {
   return button;
 }
 function card(index) {
-  const view = rounded(list, 0x202329, 14);
+  const view = rounded(list, 0x242222, 14);
   const name = label(view, 14, $.NSFontWeightSemibold, 0xffffff);
-  const badge = label(view, 12, $.NSFontWeightMedium, 0x68e3c3, true);
-  const text = label(view, 13, $.NSFontWeightRegular, 0xd2d5de);
+  const badge = label(view, 12, $.NSFontWeightMedium, colors.running, true);
+  const text = label(view, 13, $.NSFontWeightRegular, 0xded9d5);
   text.maximumNumberOfLines = 2;
   text.cell.wraps = true;
-  const sub = label(view, 11, $.NSFontWeightRegular, 0xa8afba);
-  const clock = label(view, 11, $.NSFontWeightRegular, 0xa8afba, true);
+  const sub = label(view, 11, $.NSFontWeightRegular, 0xb7afaa);
+  const clock = label(view, 11, $.NSFontWeightRegular, 0xb7afaa, true);
   const button = action(view, index);
   return { view, name, badge, text, sub, clock, button };
 }
@@ -208,7 +274,7 @@ function updateList(width, height) {
     shine(c.badge, row.state === 'running');
     c.text.stringValue = row.progress || '';
     c.button.toolTip = row.progress || row.title || '';
-    c.sub.stringValue = row.state === 'waiting' ? names.answer : names[row.tool] || names.open;
+    c.sub.stringValue = names[row.tool] || '';
   });
   scroll.contentView.scrollToPoint(
     $.NSMakePoint(0, Math.max(0, contentHeight - height + 8 - Math.max(0, wasTop))),
@@ -243,9 +309,10 @@ function layout(animate) {
   const height = bar + extra;
   const motion = animate === true && !reduceMotion();
   if (motion && !expanded) {
-    resizeMask(width, height, 0.21);
+    const duration = 0.18;
+    resizeMask(width, height, duration);
     closing = $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(
-      0.21,
+      duration + fadeOut,
       handler,
       'finishClose:',
       null,
@@ -268,11 +335,7 @@ function layout(animate) {
   title.hidden = gap > 0;
   title.stringValue = expanded ? names.name : focus.title || names.untitled;
   title.frame = rect(40, extra + Math.round((bar - 18) / 2), width - countWidth - 66, 18);
-  bars.forEach((b, i) => {
-    const h = [9, 16, 12][i];
-    b.frame = rect(16 + i * 6, extra + Math.round((bar - h) / 2), 3, h);
-    b.fillColor = tint;
-  });
+  icon.frame = rect(14, extra + Math.round((bar - 18) / 2), 18, 18);
   body.frame = rect(0, 0, width, height);
   cap.frame = rect(0, height - 16, width, 16);
   header.frame = rect(0, extra, width, bar);

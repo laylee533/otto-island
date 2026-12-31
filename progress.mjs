@@ -63,6 +63,16 @@ function seedTurn(rolloutId, offset, state) {
       )
       .get(rolloutId, turn.turn_id);
     if (record?.text) state.progress = preview(record.text);
+    const last = db
+      .prepare(
+        `SELECT item_type AS type, json_extract(item_json,'$.commandActions[#-1].type') AS action,
+              json_extract(item_json,'$.server') AS server
+       FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type IN
+       ('commandExecution','fileChange','imageView','imageGeneration','webSearch','mcpToolCall')
+       ORDER BY rollout_ordinal DESC LIMIT 1`,
+      )
+      .get(rolloutId, turn.turn_id);
+    if (last) state.tool = itemAction(last);
   } catch {
     // Older Codex builds may only have the JSONL source.
   } finally {
@@ -78,6 +88,63 @@ export function preview(message) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 320);
+}
+
+// Use the host's parsed actions. Arguments, paths and command output stay out of the panel.
+function itemAction(item) {
+  switch (item?.type) {
+    case 'commandExecution':
+    case 'CommandExecution': {
+      const action = item.action || item.parsed_cmd?.at?.(-1)?.type;
+      if (action === 'read') return 'read';
+      if (action === 'list_files' || action === 'listFiles') return 'list';
+      if (action === 'search') return 'search';
+      return 'command';
+    }
+    case 'fileChange':
+    case 'FileChange':
+      return 'editing';
+    case 'imageView':
+    case 'ImageView':
+      return 'image';
+    case 'webSearch':
+    case 'WebSearch':
+      return 'web';
+    case 'mcpToolCall':
+    case 'McpToolCall':
+      return item.server === 'cua_repl' ? 'interface' : 'tool';
+    case 'imageGeneration':
+      return 'generate';
+    case 'Extension':
+      return item.kind === 'image_gen.generation' ? 'generate' : '';
+    default:
+      return '';
+  }
+}
+
+function callAction(call) {
+  if (call.namespace === 'mcp__cua_repl') return 'interface';
+  switch (call.name) {
+    case 'apply_patch':
+      return 'editing';
+    case 'exec_command':
+      return 'command';
+    case 'view_image':
+      return 'image';
+    case 'web_search':
+      return 'web';
+    case 'read_file':
+      return 'read';
+    case 'list_dir':
+      return 'list';
+    case 'grep_files':
+      return 'search';
+    case 'exec':
+    case 'wait':
+      return '';
+    default:
+      return 'tool';
+  }
 }
 
 export function applyLine(state, line) {
@@ -99,6 +166,9 @@ export function applyLine(state, line) {
       state.tool = '';
       state.interrupted = false;
       state.ended = false;
+    } else if (!state.ended && (p.type === 'item_started' || p.type === 'item_completed')) {
+      if (state.turnId && p.turn_id && p.turn_id !== state.turnId) return;
+      state.tool = itemAction(p.item) || state.tool;
     } else if (['task_complete', 'turn_aborted', 'task_aborted'].includes(p.type)) {
       if (state.turnId && p.turn_id && p.turn_id !== state.turnId) return;
       if (p.type === 'task_complete' && typeof p.last_agent_message === 'string') {
@@ -106,7 +176,6 @@ export function applyLine(state, line) {
       }
       state.ended = true;
       state.interrupted = p.type !== 'task_complete';
-      state.tool = '';
     }
   }
   if (entry.type !== 'response_item' || state.ended) return;
@@ -119,10 +188,7 @@ export function applyLine(state, line) {
     const text = preview(p.content.map((part) => part?.text || '').join(' '));
     if (text) state.progress = text;
   } else if (p.type === 'function_call' || p.type === 'custom_tool_call') {
-    state.tool =
-      p.namespace === 'mcp__cua_repl' ? 'interface' : p.name === 'apply_patch' ? 'editing' : 'tool';
-  } else if (p.type === 'function_call_output' || p.type === 'custom_tool_call_output') {
-    state.tool = '';
+    state.tool = callAction(p) || state.tool;
   }
 }
 

@@ -61,10 +61,7 @@ function showCards() {
     desc.hidden = !row.progress;
     setText(desc, row.progress);
     button.title = row.progress || row.title || words.untitled;
-    setText(
-      button.querySelector('.sub'),
-      row.state === 'waiting' ? words.answer : words[row.tool] || words.open,
-    );
+    setText(button.querySelector('.sub'), words[row.tool] || '');
     if (!row.started)
       setText(button.querySelector('time'), row.duration != null ? duration(row.duration) : '');
   });
@@ -100,7 +97,7 @@ function headline() {
   setText(get('headline'), expanded ? words.name : first.title || words.untitled);
   const detail =
     first.state === 'waiting'
-      ? words.answer
+      ? words[first.tool] || words.input
       : first.progress || words[first.tool] || (first.duration != null ? duration(first.duration) : '');
   setText(get('preview'), detail);
   const counts = [];
@@ -188,7 +185,7 @@ window.onkeydown = (e) => {
 const events = new EventSource('events');
 events.onmessage = async (e) => {
   const data = JSON.parse(e.data);
-  island.classList.toggle('docked', data.docked);
+  island.classList.toggle('docked', data.docked === true);
   if (data.place && bridge) {
     const top = data.docked ? 0 : Math.max(0, screen.availTop || 0);
     const alreadyDocked =

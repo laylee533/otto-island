@@ -14,7 +14,7 @@ export function activate(api) {
     )
       return;
     api.backend.invoke('opened', { threadId: session.id }).catch(() => {
-      if (!api.signal.aborted) console.warn('Session Island could not dismiss the completed session');
+      if (!api.signal.aborted) console.warn('Otto Island could not dismiss the completed session');
     });
   }
   api.track(

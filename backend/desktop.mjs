@@ -76,7 +76,11 @@ export function createPanel(ctx, openSession) {
       ['-l', 'JavaScript', join(ctx.extensionDir, 'macOS', 'panel.js')],
       {
         stdio: ['pipe', 'pipe', 'ignore'],
-        env: { PATH: '/usr/bin:/bin', HOME: homedir() },
+        env: {
+          PATH: '/usr/bin:/bin',
+          HOME: homedir(),
+          OTTO_ICON: join(ctx.extensionDir, 'assets', 'icon.png'),
+        },
       },
     );
     child = proc;
@@ -88,7 +92,7 @@ export function createPanel(ctx, openSession) {
           retryAt = Date.now() + 60000;
           stop();
           console.warn(
-            'Session Island: using the standard window after a native panel error',
+            'Otto Island: using the standard window after a native panel error',
             reason?.code || proc.signalCode || proc.exitCode || 'startup',
           );
         }

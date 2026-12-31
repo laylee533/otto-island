@@ -16,10 +16,11 @@ const active = (row) => row.state === 'running' || row.state === 'waiting';
 
 export async function activate(ctx) {
   if (!ctx.windows?.available || !ctx.activity)
-    throw Error('Session Island requires the CodexHost desktop shell and activity API.');
+    throw Error('Otto Island requires the CodexHost desktop shell and activity API.');
   const prefix = '/' + randomBytes(24).toString('hex') + '/';
   const assets = new Map([
     ['', ['text/html', html]],
+    ['icon.png', ['image/png', readFileSync(join(ctx.extensionDir, 'assets', 'icon.png'))]],
     ['panel.css', ['text/css', readFileSync(join(ctx.extensionDir, 'panel.css'))]],
     ['strings.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'strings.mjs'))]],
     ['panel.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'panel.mjs'))]],
@@ -84,7 +85,7 @@ export async function activate(ctx) {
           publish();
         })
         .catch((err) => {
-          if (!closed) console.warn('Session Island result unavailable', err.code || err.name);
+          if (!closed) console.warn('Otto Island result unavailable', err.code || err.name);
         })
         .finally(() => {
           reading--;
@@ -105,7 +106,7 @@ export async function activate(ctx) {
         title: row.title || row.project,
         state: row.state,
         progress: settings.preview === false ? '' : detail?.progress || row.preview || '',
-        tool: detail?.tool || '',
+        tool: row.state === 'waiting' ? row.pending : detail?.tool || row.lastAction || '',
         started: detail?.started || 0,
         duration: row.duration,
         alert: row.alert,
@@ -181,6 +182,7 @@ export async function activate(ctx) {
         expires: now + lifetime,
         turnId: detail?.turnId,
         preview: reply || detail?.progress || '',
+        lastAction: detail?.tool || '',
         needsReply: state === 'completed' && !reply,
       });
     }
@@ -218,8 +220,12 @@ export async function activate(ctx) {
       if (row.state === 'waiting') {
         const prior = previous.get(id);
         const alert = event?.revision ?? (prior?.state === 'waiting' ? prior.alert : undefined);
-        running.push({ ...row, alert });
-        current.set(id, { ...row, alert });
+        const pending = ['approval', 'question'].includes(event?.kind)
+          ? event.kind
+          : prior?.pending || 'input';
+        const waiting = { ...row, alert, pending };
+        running.push(waiting);
+        current.set(id, waiting);
         continue;
       }
       running.push(row);
@@ -232,7 +238,12 @@ export async function activate(ctx) {
       if (row.expires <= now || (id === openedId && row.state === 'completed')) finished.delete(id);
     }
     previous = current;
-    if (settings.preview === false) for (const row of finished.values()) row.preview = '';
+    if (settings.preview === false) {
+      for (const row of finished.values()) {
+        row.preview = '';
+        row.lastAction = '';
+      }
+    }
     rows = [...running, ...finished.values()];
     loadResults();
     publish();
@@ -244,7 +255,7 @@ export async function activate(ctx) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'",
+      "default-src 'none'; connect-src 'self'; img-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'",
     );
     if (
       closed ||
@@ -339,7 +350,7 @@ export async function activate(ctx) {
       await reconcile();
       readError = false;
     } catch (err) {
-      if (!readError) console.warn('Session Island refresh failed', err.code || err.name);
+      if (!readError) console.warn('Otto Island refresh failed', err.code || err.name);
       readError = true;
     } finally {
       if (!closed)

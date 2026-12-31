@@ -2,13 +2,13 @@ export const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Session Island</title>
+  <title>Otto Island</title>
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
   <section id="island" hidden>
     <header>
-      <div id="grip"><i></i><i></i><i></i></div>
+      <div id="grip"></div>
       <button id="summary" aria-expanded="false" aria-controls="list">
         <span id="caption"><span id="headline"></span><span id="preview"></span></span>
         <span id="count"></span><span id="chevron"></span>

@@ -1,11 +1,15 @@
 <p align="center"><img src="assets/icon.png" alt="" width="74"></p>
-<h1 align="center">Session Island · 会话岛</h1>
+<h1 align="center">Otto Island</h1>
 <p align="center">See what your CodexHost sessions are doing and jump straight to the one that needs you.</p>
 <p align="center"><a href="README.md">简体中文</a> · <b>English</b> · <a href="https://github.com/laylee533/ch-progress-island/releases/latest/download/ch-progress-island.zip">Download ZIP</a> · <a href="https://github.com/laylee533/ch-progress-island/releases">Releases</a></p>
 
 <p align="center"><img src="assets/overview-en.png" width="432" alt="A report awaiting a decision above two running sessions for search and mobile layout"></p>
 
-You can keep reading a pull request while Codex runs a search benchmark in one thread and checks a mobile layout in another. When a third session needs a decision, Session Island brings it to the top. Hover to read the latest progress, then click the card to open the right conversation.
+You can keep reading a pull request while Codex runs a search benchmark in one thread and checks a mobile layout in another. When a third session needs a decision, Otto Island brings it to the top. Hover to read the latest progress, then click the card to open the right conversation.
+
+Session Island became **Otto Island** in v1.4.1. Update the existing extension to keep your settings.
+
+The lower left of each expanded card shows the last recognized action in the turn, such as a file read, directory listing, command or edit. The label stays after the tool returns and resets on a new turn. Pending approvals and questions take priority. The ↗ beside the timer indicates that you can click the whole card.
 
 ## macOS top-edge panel
 
@@ -22,7 +26,7 @@ On Windows, the transparent CH window docks at the screen’s top edge. The comp
 
 Open a completed local session in CH or click its card to dismiss it. Session IDs keep identically named tasks separate. If you stay in the same thread as a reply arrives, you still get a brief preview. Running tasks and pending decisions remain visible.
 
-Expansion takes about 290 ms and collapse about 210 ms. A moving highlight crosses running labels and stops when the task ends. System reduced motion disables both effects.
+Expansion takes about 290 ms and collapse about 210–250 ms. A moving highlight crosses running labels and stops when the task ends. System reduced motion disables both effects.
 
 ## Standard window
 
@@ -33,15 +37,15 @@ Expansion takes about 290 ms and collapse about 210 ms. A moving highlight cross
 
 - **Hover over the title** to see progress, tool activity and elapsed time for each session. Scroll longer lists. Move away or press Escape to collapse.
 - **Click a card** to open its thread by ID in the CodexHost desktop shell. Handle approvals and questions in the original conversation.
-- **Spot changes** through amber for waiting, mint for running, blue for completed and red for failed. Results stay visible for about 12 seconds. Detected interruptions stay for about 5 seconds.
-- **Drag the three bars** to move the panel. On first use it tries to sit near the top center of the main display. CodexHost remembers where you leave it.
+- **Spot changes** through gold for waiting, orange for running, ivory for completed and red for failed. Results stay visible for about 12 seconds. Detected interruptions stay for about 5 seconds.
+- **Drag the OTTO icon** to move the window with docking off. CodexHost remembers where you leave it.
 
 Screenshots show the actual panel with sample sessions on a presentation background. The window is transparent around the pill on your desktop.
 
 ## Install
 
 1. Download [ch-progress-island.zip](https://github.com/laylee533/ch-progress-island/releases/latest/download/ch-progress-island.zip) and keep it zipped.
-2. In **CodexHost Desktop → Plugins → Import plugin**, select the ZIP and enable **Session Island**.
+2. In **CodexHost Desktop → Plugins → Import plugin**, select the ZIP and enable **Otto Island**.
 3. Start a local session. The panel stays hidden while idle and normally appears on the next activity check.
 
 Requires the CodexHost desktop shell with managed extension windows and the activity API. Tested on macOS 27.3 with CodexHost 0.70.0. Windows and Linux still need on-device verification. CodexHost supplies the runtime. You can install the ZIP directly without Kitty Tools, Swift tooling, Python, a separate Node.js installation, hooks or API keys.

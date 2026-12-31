@@ -1,8 +1,8 @@
 {
   "manifestVersion": 2,
   "id": "ch-progress-island",
-  "name": { "en": "Session Island", "zh-CN": "会话岛" },
-  "version": "1.4.0",
+  "name": { "en": "Otto Island", "zh-CN": "Otto Island" },
+  "version": "1.4.1",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/ch-progress-island",
   "description": {
