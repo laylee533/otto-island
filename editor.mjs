@@ -214,9 +214,9 @@ close.onclick = () => cancel(leave);
 window.onkeydown = (event) => {
   if (event.isComposing || event.keyCode === 229) return;
   if (event.key === 'Escape') cancel(leave);
-  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.repeat) {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && submit) {
     event.preventDefault();
-    submit?.click();
+    if (!event.repeat) submit.click();
   }
 };
 function showError(e, write = false) {
@@ -426,8 +426,16 @@ function recent(rows) {
   update();
   search.oninput = update;
   search.onkeydown = (event) => {
-    if (event.key === 'Enter' && !event.isComposing && !event.ctrlKey && !event.metaKey)
-      list.firstElementChild?.click();
+    if (
+      event.key !== 'Enter' ||
+      event.isComposing ||
+      event.keyCode === 229 ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
+    event.preventDefault();
+    if (!event.repeat) list.querySelector('button.thread')?.click();
   };
   search.focus();
 }
@@ -446,8 +454,8 @@ function write(row, rows) {
   actions.append(select);
   commit(t.send, 'send', () => ({ id: row.id, mode: select.value, text: text.value }));
   text.oninput = () => {
-    dirty = !!text.value;
-    submit.disabled = !text.value.trim();
+    dirty = !!text.value.trim();
+    submit.disabled = !dirty;
   };
   text.oninput();
   select.onchange();

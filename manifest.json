@@ -2,20 +2,25 @@
   "manifestVersion": 2,
   "id": "ch-progress-island",
   "name": { "en": "Otto Island", "zh-CN": "Otto Island" },
-  "version": "1.6.1",
+  "version": "1.6.2",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/otto-island",
   "description": {
-    "en": "Follow local CodexHost sessions, send follow-ups, answer questions and open approval requests from the top of your screen.",
-    "zh-CN": "在屏幕顶部查看本机会话进度，直接发消息、回答问题，一键回到 CH 处理审批。"
+    "en": "Track CodexHost sessions at the top of your screen. Use custom shortcuts to find a thread, send a reply or answer a question.",
+    "zh-CN": "贴顶查看多会话进度，用自定义快捷键搜索会话、追加消息，直接在岛上回答问题。"
   },
   "details": {
-    "en": "Dock on macOS or Windows. See agent icons, local progress and plan steps. Reply on a card or use the pencil to search recent threads. Record your own shortcuts in Quick message for CH and the macOS top-edge panel. The CH CLI queues messages when busy by default. Choose Steer now to adjust a running task. Approvals open in CH.",
-    "zh-CN": "macOS 和 Windows 支持贴顶显示，查看 Agent 图标、进度和计划步骤。点击卡片回复或点铅笔搜索最近会话。在快速消息里点「快捷键」，可分别录制 CH 内和 macOS 全局快捷键。通过 CH 命令行发送，默认忙时排队，可选择立即调整。权限审批回到 CH 处理。"
+    "en": "On macOS and Windows, hover to see each agent’s latest action, elapsed time and plan steps. Click ↩ to reply. CH queues messages when busy, or you can choose Steer now. Answer questions on the island and open approvals in CH.\n\nClick the pencil or press Ctrl+Shift+Space in CH to search up to 50 recent local sessions. Press Enter to select the first match. In the message box, Enter adds a line and Cmd+Enter or Ctrl+Enter sends.\n\nOpen Quick message → Shortcuts to record your own combination. The macOS top-edge panel also supports a global shortcut, Option+Space by default. Disable either shortcut independently or restore the defaults.",
+    "zh-CN": "macOS 和 Windows 支持贴顶显示。悬停查看每个 Agent 的最新操作、用时和计划步骤。点 ↩ 追加消息，忙时默认排队，也可选择「立即调整」。待回答时可在岛上选择或输入答案，权限审批点「前往审批」回到 CH 处理。\n\n点铅笔或在 CH 内按 Ctrl+Shift+空格，搜索最近 50 个本机会话。搜索框按回车选中首条结果，消息框按回车换行，按 ⌘+回车或 Ctrl+回车发送。\n\n打开「快速消息 → 快捷键」，点击要修改的组合，按下新组合后保存。macOS 贴顶模式还支持全局唤起，默认 ⌥ 空格。两个快捷键可以分别关闭，也可恢复默认。"
   },
   "categories": ["workflow", "interface"],
   "icon": "assets/icon.png",
-  "screenshots": ["assets/overview-zh.png", "assets/overview-en.png"],
+  "screenshots": [
+    "assets/overview-zh.png",
+    "assets/conversation-zh.png",
+    "assets/overview-en.png",
+    "assets/conversation-en.png"
+  ],
   "settingsSchema": [
     {
       "key": "autoPop",

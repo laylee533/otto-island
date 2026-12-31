@@ -3,7 +3,7 @@
 ObjC.import('AppKit');
 ObjC.import('QuartzCore');
 ObjC.import('Carbon');
-let shortcut, registration, editor, editorUrl;
+let shortcut, registration, editor, editorUrl, webView;
 const hotKeyPressed = 6;
 ObjC.registerSubclass({
   name: 'OttoPanel',
@@ -525,9 +525,13 @@ function edit(url) {
   timer = null;
   hovering = expanded = false;
   if (editor) {
+    panel.makeFirstResponder($());
     panel.resignKeyWindow;
     editor.stopLoading;
     editor.removeFromSuperview;
+    // Let WebKit clear the document on its own run loop. Releasing a WKWebView
+    // during JXA garbage collection can crash while freeing its history items.
+    editor.loadHTMLStringBaseURL('', $());
     editor = undefined;
   }
   for (const item of [
@@ -546,11 +550,14 @@ function edit(url) {
     for (const item of [count, ...bars, header]) item.hidden = false;
     return;
   }
-  ObjC.import('WebKit');
-  const config = $.WKWebViewConfiguration.alloc.init;
-  config.websiteDataStore = $.WKWebsiteDataStore.nonPersistentDataStore;
-  editor = $.WKWebView.alloc.initWithFrameConfiguration(rect(0, 0, 432, data.editorHeight), config);
-  editor.underPageBackgroundColor = color(0x111318);
+  if (!webView) {
+    ObjC.import('WebKit');
+    const config = $.WKWebViewConfiguration.alloc.init;
+    config.websiteDataStore = $.WKWebsiteDataStore.nonPersistentDataStore;
+    webView = $.WKWebView.alloc.initWithFrameConfiguration(rect(0, 0, 432, data.editorHeight), config);
+    webView.underPageBackgroundColor = color(0x111318);
+  }
+  editor = webView;
   root.addSubview(editor);
   layoutEditor();
   panel.makeKeyAndOrderFront(null);

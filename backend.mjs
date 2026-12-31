@@ -54,7 +54,18 @@ export async function activate(ctx) {
   const plans = new Map();
   const icons = agentIcons(ctx, changed);
   let editor;
-  const native = createPanel(ctx, openSession, (value) => setHover('native', value), icons, compose);
+  const native = createPanel(
+    ctx,
+    openSession,
+    (value) => setHover('native', value),
+    icons,
+    compose,
+    () => {
+      // A dead renderer cannot dismiss its editor. Never replay the form on recovery.
+      if (editor && !visible) closeEditor();
+      else wake();
+    },
+  );
   let hoverSource;
   function setHover(source, value) {
     if (editor && source !== 'editor') return;
@@ -556,7 +567,8 @@ export async function activate(ctx) {
     if (closed) return;
     const needed = rows.length > 0 || !!editor;
     if (!needed && hoverSource) setHover(hoverSource, false);
-    const wantsPanel = useNative() && (needed || shortcut);
+    // Keep a fallback editor in its original window until the user finishes typing.
+    const wantsPanel = useNative() && !(editor && visible) && (needed || shortcut);
     if (!wantsPanel) native.stop();
     if (wantsPanel && (await native.show(payload))) {
       if (visible) await ctx.windows.close();

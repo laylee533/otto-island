@@ -60,7 +60,7 @@ export async function readResult(id, turnId, signal) {
 
 // One system AppKit process per active window. The child sees only the display
 // payload. It exits on EOF even if the extension backend is killed abruptly.
-export function createPanel(ctx, openSession, hover, icons, compose) {
+export function createPanel(ctx, openSession, hover, icons, compose, onPanelLost) {
   const sent = new Set();
   let activeShortcut, pendingCheck;
   let child,
@@ -124,8 +124,10 @@ export function createPanel(ctx, openSession, hover, icons, compose) {
       function failed(reason) {
         clearTimeout(timeout);
         if (child === proc) {
+          const wasReady = ready;
           retryAt = Date.now() + 60000;
           stop();
+          if (wasReady) onPanelLost?.();
           console.warn(
             'Otto Island: using the standard window after a native panel error',
             reason?.code || proc.signalCode || proc.exitCode || 'startup',

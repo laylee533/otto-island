@@ -1,22 +1,20 @@
 <p align="center"><img src="assets/icon.png" alt="" width="74"></p>
 <h1 align="center">Otto Island</h1>
-<p align="center">Follow CodexHost tasks, send follow-ups and answer questions from the top of your screen.</p>
+<p align="center">Follow live CodexHost sessions at the top of your screen. Use custom shortcuts to find a thread, send a follow-up or answer a question.</p>
 <p align="center"><a href="README.md">简体中文</a> · <b>English</b> · <a href="https://github.com/laylee533/otto-island/releases/latest/download/ch-progress-island.zip">Download ZIP</a> · <a href="https://github.com/laylee533/otto-island/releases">Releases</a></p>
 
-<p align="center"><img src="assets/overview-en.png" width="656" alt="A report awaiting a decision above two running sessions for search and mobile layout"></p>
+<p align="center"><img src="assets/overview-en.png" width="928" alt="Live progress across three agents alongside shortcut recording for macOS and the CH window"></p>
 
-You can keep reading a pull request while Codex runs a search benchmark in one thread and checks a mobile layout in another. When a third session needs a decision, Otto Island brings it to the top. Hover to read the latest progress, then click the card to open the right conversation.
+One agent is timing a database query. Another needs to know who should receive the weekly report. Hover at the top of the screen to see both. Click **Answer** to pick the recipients, **↩** to add a request to the search task or the card itself to open the full thread in CH.
 
-Session Island is now **Otto Island**. Search for Otto Island in the CodexHost plugin marketplace. Existing users can update in place and keep their settings.
+Search for **Otto Island** under **CodexHost Desktop → Plugins**. Top-edge docking works on macOS and Windows. Press **Ctrl + Shift + Space** inside CH or **Option + Space** anywhere with macOS docking enabled. Open **Shortcuts** in the top right of Quick message to change either binding.
 
 ## Continue a conversation from the island
 
-| Send a follow-up | Answer a question |
-| --- | --- |
-| <img src="assets/reply-en.png" width="408" alt="Follow up on order search with Queue if busy selected"> | <img src="assets/question-en.png" width="408" alt="Choose an incremental migration or write a custom answer"> |
+<p align="center"><img src="assets/conversation-en.png" width="928" alt="Adding a two-line follow-up to order search and selecting recipients for a weekly report"></p>
 
-- **Reply to a task.** Click ↩ on a running or completed card. Press ⌘ Enter or Ctrl Enter to send. The editor keeps the same recipient even if another session raises an alert. Escape closes the editor and asks before discarding a draft.
-- **Reach a recent session.** Click the pencil on the expanded island or press Ctrl Shift Space in CH. The macOS top-edge panel also supports Option Space globally. The shortcuts work while the island is hidden. Search up to 50 recent local sessions by title, project or agent. Check the project when two titles match.
+- **Reply to a task.** Click ↩ on a running or completed card. Press Enter for a new line. Send with ⌘ + Enter or Ctrl + Enter. The editor keeps the same recipient even if another session raises an alert. Escape closes the editor and asks before discarding a draft.
+- **Reach a recent session.** Click the pencil on the expanded island or use your shortcut. Search up to 50 recent local sessions by title, project or agent. Enter selects the first match once you finish composing text with an input method.
 - **Choose when to send.** The default, “Queue if busy”, sends immediately when free. Otherwise CH holds the message until the current task and queued follow-ups finish. “Steer now” adjusts the running task. Some agents stop the current task and restart with the new message. If delivery is uncertain, check CH before resending.
 - **Answer questions.** Input requests open the island. Click “Answer” to choose an option, select several or type a response. Submit a group of questions together. Multiple selection depends on the flag supplied by CH. If an agent offers several choices but the island only allows one, use “Open in CH”. The extension checks that the request is still pending before submission.
 - **Review approvals.** Click the approval button to open the original thread in CH, review the action and decide there. Fields marked as secret also stay in CH.
@@ -25,7 +23,9 @@ Session Island is now **Otto Island**. Search for Otto Island in the CodexHost p
 
 Click the pencil, then choose **Quick message → Shortcuts**. Click a binding, press the new combination and choose Save. Escape cancels recording. Disable either shortcut independently or choose Restore defaults and save.
 
-<p align="center"><img src="assets/shortcuts-en.png" width="408" alt="Record separate shortcuts for macOS and for the CH window"></p>
+| Open Quick message | Record a shortcut |
+| --- | --- |
+| <img src="assets/recent-en.png" width="408" alt="Search recent sessions and open Shortcuts at the top right"> | <img src="assets/shortcuts-en.png" width="408" alt="Record separate shortcuts for macOS and the CH window"> |
 
 - **macOS global** works with top-edge docking and defaults to Option Space. The recorder checks availability before saving. If macOS reports a conflict, the previous shortcut stays active.
 - **Inside CH** defaults to Ctrl Shift Space and works on Windows too. Choose a different combination for each shortcut.
@@ -109,9 +109,11 @@ Apple M4, 24 GiB RAM, macOS 27.3, CodexHost 0.70.0. One local session was runnin
 | Backend | 0.115% | 58.3 MiB |
 | macOS panel | 0.029% | 65.6 MiB |
 
-The macOS panel creates a WebKit view when you open the editor and removes it on close. In a separate idle test, simulated hotkey events opened the session picker ten times. Panel RSS went from 62.7 MiB before the first open to 87.2 MiB after the last close. Turning off the global shortcut stopped the idle panel process.
+In v1.6.0, the macOS panel created a WebKit view on open and removed it on close. In a separate idle test, simulated hotkey events opened the session picker ten times. Panel RSS went from 62.7 MiB before the first open to 87.2 MiB after the last close. Turning off the global shortcut stopped the idle panel process.
 
 In two 30-second runs, eight simulated sessions each wrote two updates per second. The first card in the expanded standard window in headless Chrome registered **60 of 60** changes in each run. Median latency from a write to an already watched file to the DOM update was **156–157 ms**, with **158–159 ms at P95** and zero main-thread tasks over 50 ms. Session discovery and completed-reply retrieval take additional time. A Chromium simulation on macOS exercised the Windows code path at 150% scaling, including docking, hover, navigation and undocking. Windows taskbar stacking, mixed-DPI monitors and a built-in notched primary display still need device testing.
+
+Starting with v1.6.2, the macOS panel creates one WebKit view on first use, clears the page on close and reuses the view to avoid crashes during repeated teardown. The measurements above apply to v1.6.0.
 
 ## Standard window performance baseline · v1.1.0
 
