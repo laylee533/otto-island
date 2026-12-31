@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "ch-progress-island",
   "name": { "en": "Otto Island", "zh-CN": "Otto Island" },
-  "version": "1.4.1",
+  "version": "1.5.0",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/ch-progress-island",
   "description": {
@@ -10,13 +10,25 @@
     "zh-CN": "在桌面浮窗里查看本机任务，悬停阅读 Codex 实时进度，优先处理等待审批和回答的会话，点击卡片直达原会话。"
   },
   "details": {
-    "en": "Dock at the top on macOS or Windows. Hover to see progress. Opening a completed session dismisses its card. Includes a macOS AppKit panel hosted by the system JavaScript runtime. Previews use local Codex progress and the CodexHost CLI for missing replies. Disable previews to use activity summaries only.",
-    "zh-CN": "macOS 和 Windows 支持贴顶显示，悬停展开进度，在 CH 打开已完成的会话后自动移除对应卡片。macOS 通过系统 JavaScript 运行时按需启动 AppKit 面板。预览读取本机 Codex 进度，缺少回复时通过 CH 命令行补读。关闭预览后仅使用活动摘要。"
+    "en": "Dock on macOS or Windows. Preview new turns and completed replies, rotate between sessions and hover to pause. Optional mini mode shrinks the island after 15 quiet seconds. Previews use local Codex activity, available plan steps and the CH CLI for missing replies. macOS runs the bundled AppKit panel on demand.",
+    "zh-CN": "macOS 和 Windows 支持贴顶显示。新一轮开始和完成时可自动弹出，多会话轮换，悬停暂停倒计时。可选迷你模式在 15 秒无更新后缩小。预览使用本机 Codex 记录与可用的计划步骤，缺少回复时通过 CH 命令行补读。macOS 按需启动内置 AppKit 面板。"
   },
   "categories": ["workflow", "interface"],
   "icon": "assets/icon.png",
   "screenshots": ["assets/overview-zh.png", "assets/overview-en.png"],
   "settingsSchema": [
+    {
+      "key": "autoPop",
+      "type": "boolean",
+      "default": true,
+      "label": { "en": "Pop up on turn start and completion", "zh-CN": "会话开始新一轮和完成时自动弹出" }
+    },
+    {
+      "key": "mini",
+      "type": "boolean",
+      "default": false,
+      "label": { "en": "Mini mode after 15 seconds without updates", "zh-CN": "迷你模式（15 秒无更新后缩小）" }
+    },
     {
       "key": "topEdge",
       "type": "boolean",

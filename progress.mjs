@@ -66,13 +66,15 @@ function seedTurn(rolloutId, offset, state) {
     const last = db
       .prepare(
         `SELECT item_type AS type, json_extract(item_json,'$.commandActions[#-1].type') AS action,
-              json_extract(item_json,'$.server') AS server
+              json_extract(item_json,'$.server') AS server,
+              coalesce(json_extract(item_json,'$.commandActions[#-1].path'),json_extract(item_json,'$.changes[0].path'),json_extract(item_json,'$.path')) AS path,
+              json_extract(item_json,'$.command') AS command
        FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type IN
        ('commandExecution','fileChange','imageView','imageGeneration','webSearch','mcpToolCall')
        ORDER BY rollout_ordinal DESC LIMIT 1`,
       )
       .get(rolloutId, turn.turn_id);
-    if (last) state.tool = itemAction(last);
+    if (last) updateAction(state, last);
   } catch {
     // Older Codex builds may only have the JSONL source.
   } finally {
@@ -112,7 +114,9 @@ function itemAction(item) {
       return 'web';
     case 'mcpToolCall':
     case 'McpToolCall':
-      return item.server === 'cua_repl' ? 'interface' : 'tool';
+      if (item.server === 'cua_repl') return 'interface';
+      if (['query', 'execute_sql', 'query_database'].includes(item.tool)) return 'query';
+      return 'tool';
     case 'imageGeneration':
       return 'generate';
     case 'Extension':
@@ -147,6 +151,94 @@ function callAction(call) {
   }
 }
 
+// Only publish a basename or a known command category, never arbitrary arguments.
+function shortName(path) {
+  if (typeof path !== 'string' || /[\x00-\x1f?#]/.test(path)) return '';
+  const name = path.split(/[\\/]/).pop();
+  if (!name || name === '.' || name === '..' || name.startsWith('.env')) return '';
+  return name.slice(0, 64);
+}
+function commandAction(command) {
+  if (Array.isArray(command)) {
+    const shell = ['-c', '-lc', '-Command'].includes(command[1]);
+    command = shell ? command[2] : command.join(' ');
+  }
+  if (typeof command !== 'string') return 'command';
+  const [program, ...args] = command.trim().split(/\s+/, 5);
+  const executable = shortName(program).replace(/\.exe$/i, '');
+  const task = args[0] === 'run' ? args[1] : args[0];
+  if (
+    ['pytest', 'vitest', 'jest', 'ctest'].includes(executable) ||
+    (executable === 'node' && args.includes('--test')) ||
+    (['python', 'python3'].includes(executable) &&
+      args[0] === '-m' &&
+      ['pytest', 'unittest'].includes(args[1]))
+  )
+    return 'test';
+  if (
+    [
+      'npm',
+      'pnpm',
+      'yarn',
+      'bun',
+      'cargo',
+      'go',
+      'make',
+      'mvn',
+      'gradle',
+      'gradlew',
+      'dotnet',
+      'swift',
+    ].includes(executable)
+  ) {
+    if (/^test($|:)/.test(task)) return 'test';
+    if (/^(build|compile|package)($|:)/.test(task)) return 'build';
+    if (['lint', 'check', 'typecheck'].includes(task)) return 'lint';
+  }
+  return 'command';
+}
+function updateAction(state, item) {
+  const tool = itemAction(item);
+  if (!tool) return;
+  const action = item.parsed_cmd?.at?.(-1) || item.commandActions?.at?.(-1);
+  let path;
+  if (tool === 'read' || tool === 'list') path = action?.path || action?.name || item.path;
+  if (tool === 'image') path = item.path;
+  if (tool === 'editing')
+    path = Array.isArray(item.changes)
+      ? item.changes[0]?.path
+      : Object.keys(item.changes || {})[0] || item.path;
+  state.target = shortName(path);
+  state.tool =
+    tool === 'command' ? commandAction(action?.cmd || action?.command || item.command) : tool;
+}
+function parseArgs(value) {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+}
+function updatePlan(state, steps) {
+  if (!Array.isArray(steps)) return;
+  if (!steps.length) {
+    state.plan = undefined;
+    return;
+  }
+  let done = 0,
+    step = '';
+  for (const entry of steps) {
+    const text = entry?.step ?? entry?.content;
+    if (typeof text !== 'string') return;
+    if (entry.status === 'completed') done++;
+    else if (entry.status === 'inProgress' || entry.status === 'in_progress')
+      step = preview(text).slice(0, 100);
+    else if (entry.status !== 'pending') return;
+  }
+  state.plan = { done, total: steps.length, step };
+}
+
 export function applyLine(state, line) {
   if (!line.includes('"event_msg"') && !line.includes('"response_item"')) return;
   let entry;
@@ -163,12 +255,18 @@ export function applyLine(state, line) {
       state.turnId = p.turn_id;
       state.progress = '';
       state.reply = '';
+      state.plan = undefined;
+      state.target = '';
       state.tool = '';
       state.interrupted = false;
       state.ended = false;
     } else if (!state.ended && (p.type === 'item_started' || p.type === 'item_completed')) {
       if (state.turnId && p.turn_id && p.turn_id !== state.turnId) return;
-      state.tool = itemAction(p.item) || state.tool;
+      updateAction(state, p.item);
+      if (p.item?.type === 'Plan' || p.item?.type === 'PlanUpdate') updatePlan(state, p.item.plan);
+    } else if (!state.ended && ['turn_plan_updated', 'plan_update'].includes(p.type)) {
+      if (state.turnId && p.turn_id && p.turn_id !== state.turnId) return;
+      updatePlan(state, p.plan);
     } else if (['task_complete', 'turn_aborted', 'task_aborted'].includes(p.type)) {
       if (state.turnId && p.turn_id && p.turn_id !== state.turnId) return;
       if (p.type === 'task_complete' && typeof p.last_agent_message === 'string') {
@@ -188,7 +286,18 @@ export function applyLine(state, line) {
     const text = preview(p.content.map((part) => part?.text || '').join(' '));
     if (text) state.progress = text;
   } else if (p.type === 'function_call' || p.type === 'custom_tool_call') {
-    state.tool = callAction(p) || state.tool;
+    if (p.name === 'update_plan' || p.name === 'todo_write') {
+      const args = parseArgs(p.arguments ?? p.input);
+      updatePlan(state, args?.plan || args?.todos);
+      return;
+    }
+    const tool = callAction(p);
+    if (!tool) return;
+    const args = parseArgs(p.arguments);
+    state.tool = tool === 'command' ? commandAction(args?.cmd) : tool;
+    state.target = ['read', 'list', 'image', 'editing'].includes(tool)
+      ? shortName(args?.file_path || args?.path)
+      : '';
   }
 }
 
@@ -207,6 +316,8 @@ export function follow(id, changed, failed) {
       Object.assign(state, {
         progress: '',
         reply: '',
+        target: '',
+        plan: undefined,
         tool: '',
         started: 0,
         turnId: undefined,
@@ -241,10 +352,18 @@ export function follow(id, changed, failed) {
     if (kind === 'rename') return failed();
     pending ??= setTimeout(() => {
       pending = undefined;
-      const { progress, tool, started } = state;
+      const { progress, tool, started, target, plan, turnId } = state;
       try {
         read();
-        if (progress !== state.progress || tool !== state.tool || started !== state.started) changed();
+        if (
+          progress !== state.progress ||
+          tool !== state.tool ||
+          started !== state.started ||
+          target !== state.target ||
+          plan !== state.plan ||
+          turnId !== state.turnId
+        )
+          changed(turnId !== state.turnId);
       } catch {
         failed();
       }
@@ -253,6 +372,14 @@ export function follow(id, changed, failed) {
   watcher.on('error', failed);
   try {
     read();
+    // A running session can be attached just before its new task_started line is flushed.
+    // Never display the previous turn's reply, action or plan during that gap.
+    if (state.ended) {
+      state.started = 0;
+      state.progress = state.reply = state.target = state.tool = '';
+      state.plan = state.turnId = undefined;
+      state.interrupted = false;
+    }
   } catch (err) {
     watcher.close();
     throw err;

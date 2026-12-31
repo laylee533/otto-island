@@ -9,8 +9,9 @@ let rows = [];
 let expanded = false,
   leaveTimer,
   elapsedTimer,
-  alertTimer,
-  alertId;
+  focusId,
+  popupId,
+  hovering = false;
 let lastAlert = 0;
 const cards = new Map();
 function setText(node, value) {
@@ -28,19 +29,30 @@ function duration(ms) {
 }
 function elapsed() {
   for (const row of rows) {
-    if (row.started)
+    if (row.started && cards.has(row.id))
       setText(cards.get(row.id).querySelector('time'), duration(Date.now() - row.started));
   }
 }
+function actionText(row) {
+  return [words[row.tool], row.target].filter(Boolean).join(' · ');
+}
+function setPlan(meter, plan) {
+  meter.hidden = !plan;
+  if (!plan) return;
+  meter.max = plan.total;
+  meter.value = plan.done;
+  meter.setAttribute('aria-label', plan.step || words.plan);
+}
 function showCards() {
-  const ids = new Set(rows.map((row) => row.id));
+  const shown = popupId && !hovering ? rows.filter((row) => row.id === popupId) : rows;
+  const ids = new Set(shown.map((row) => row.id));
   for (const [id, button] of cards) {
     if (!ids.has(id)) {
       button.remove();
       cards.delete(id);
     }
   }
-  rows.forEach((row, index) => {
+  shown.forEach((row, index) => {
     let button = cards.get(row.id);
     if (!button) {
       button = get('card').content.firstElementChild.cloneNode(true);
@@ -55,18 +67,34 @@ function showCards() {
     }
     if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
     button.dataset.state = row.state;
-    setText(button.querySelector('.title'), row.title || words.untitled);
+    setText(
+      button.querySelector('.title'),
+      row.title || (row.state === 'running' ? words.newChat : words.untitled),
+    );
     setText(button.querySelector('.badge'), words[row.state]);
     const desc = button.querySelector('.desc');
-    desc.hidden = !row.progress;
-    setText(desc, row.progress);
+    const action = actionText(row);
+    const context = [row.project, row.harness].filter(Boolean).join(' · ');
+    const starting = row.state === 'running' && !row.progress && !action && !row.plan;
+    const fallback = row.state === 'completed' ? words.finished : '';
+    const description = row.progress || action || (starting ? words.starting : context || fallback);
+    desc.hidden = !description;
+    desc.classList.toggle('starting', starting);
+    setText(desc, description);
     button.title = row.progress || row.title || words.untitled;
-    setText(button.querySelector('.sub'), words[row.tool] || '');
+    const plan = button.querySelector('.plan');
+    plan.hidden = !row.plan;
+    if (row.plan) {
+      setText(plan.querySelector('.step'), row.plan.step);
+      setPlan(plan.querySelector('progress'), row.plan);
+      setText(plan.querySelector('.ratio'), row.plan.done + '/' + row.plan.total);
+    }
+    setText(button.querySelector('.sub'), row.progress ? action : action || starting ? context : '');
     if (!row.started)
       setText(button.querySelector('time'), row.duration != null ? duration(row.duration) : '');
   });
   elapsed();
-  if (rows.some((row) => row.started)) elapsedTimer ??= setInterval(elapsed, 1000);
+  if (shown.some((row) => row.started)) elapsedTimer ??= setInterval(elapsed, 1000);
   else stopTimer();
 }
 function stopTimer() {
@@ -92,13 +120,38 @@ function headline() {
   const waiting = rows.filter((r) => r.state === 'waiting').length;
   const running = rows.filter((r) => r.state === 'running').length;
   const first =
-    rows.find((r) => r.state === 'waiting') || rows.find((r) => r.id === alertId) || rows[0];
+    rows.find((r) => r.id === focusId) || rows.find((r) => r.state === 'waiting') || rows[0];
   island.dataset.state = first.state;
-  setText(get('headline'), expanded ? words.name : first.title || words.untitled);
+  const caption = get('headline');
+  const text = expanded
+    ? words.name
+    : first.title || (first.state === 'running' ? words.newChat : words.untitled);
+  if (
+    !expanded &&
+    caption.textContent &&
+    caption.textContent !== text &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    caption.animate(
+      [
+        { opacity: 0.4, transform: 'translateY(3px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      { duration: 170, easing: 'ease-out' },
+    );
+  }
+  setText(caption, text);
   const detail =
     first.state === 'waiting'
       ? words[first.tool] || words.input
-      : first.progress || words[first.tool] || (first.duration != null ? duration(first.duration) : '');
+      : first.progress ||
+        actionText(first) ||
+        (first.state === 'running'
+          ? words.starting
+          : first.duration != null
+            ? duration(first.duration)
+            : '');
+  setPlan(get('summaryPlan'), !expanded && first.plan);
   setText(get('preview'), detail);
   const counts = [];
   if (waiting) counts.push(waiting + ' ' + words.waiting);
@@ -106,7 +159,11 @@ function headline() {
   const result = first.state !== 'waiting' && first.state !== 'running';
   setText(
     get('count'),
-    !expanded && result ? words[first.state] : counts.join(' · ') || words[first.state],
+    island.classList.contains('mini') && !expanded
+      ? String(running)
+      : !expanded && result
+        ? words[first.state]
+        : counts.join(' · ') || words[first.state],
   );
 }
 async function chime(state) {
@@ -140,8 +197,13 @@ function render(data) {
   get('grip').title = data.docked ? '' : words.grip;
   setText(get('error'), words.error);
   rows = data.sessions;
+  const previousPopup = popupId;
+  popupId = data.popupId;
+  focusId = data.focusId;
+  island.classList.toggle('mini', !!data.mini && !hovering);
   island.hidden = !rows.length;
   if (!rows.length) {
+    setHover(false);
     expand(false);
     cards.clear();
     list.replaceChildren();
@@ -152,14 +214,15 @@ function render(data) {
     lastAlert = Math.max(...fresh.map((r) => r.alert));
     const event =
       fresh.find((r) => r.state === 'waiting') || fresh.find((r) => r.state === 'failed') || fresh[0];
-    alertId = event.id;
-    clearTimeout(alertTimer);
-    alertTimer = setTimeout(() => {
-      alertId = undefined;
-      headline();
-    }, 5000);
+    focusId ??= event.id;
     island.classList.add('pulse');
     if (data.sound) chime(event.state).catch(() => console.warn('Audio unavailable'));
+  }
+  if (!hovering && previousPopup !== popupId) {
+    clearTimeout(leaveTimer);
+    // Commit the compact geometry before the first automatic expansion.
+    if (popupId && !expanded) void island.offsetHeight;
+    expand(!!popupId);
   }
   headline();
   if (expanded) showCards();
@@ -167,9 +230,23 @@ function render(data) {
 island.onanimationend = (event) => {
   if (event.animationName === 'pulse') island.classList.remove('pulse');
 };
-summary.onmouseenter = () => expand(true);
-island.onmouseenter = () => clearTimeout(leaveTimer);
+let hoverRequest = Promise.resolve();
+function setHover(value) {
+  if (value === hovering) return;
+  hovering = value;
+  hoverRequest = hoverRequest
+    .then(() => fetch(value ? 'hover/on' : 'hover/off', { method: 'POST' }))
+    .catch(() => {});
+}
+island.onmouseenter = () => {
+  clearTimeout(leaveTimer);
+  setHover(true);
+  island.classList.remove('mini');
+  // Keep a popup's click target in place until the backend pins it in the list.
+  if (!expanded) expand(true);
+};
 island.onmouseleave = () => {
+  setHover(false);
   leaveTimer = setTimeout(() => expand(false), 240);
 };
 summary.onclick = () => expand(!expanded);
@@ -204,6 +281,7 @@ events.onmessage = async (e) => {
   render(data);
 };
 events.onerror = () => {
+  setHover(false);
   island.hidden = true;
   expand(false);
 };

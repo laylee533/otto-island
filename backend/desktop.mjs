@@ -49,7 +49,7 @@ export async function readResult(id, turnId, signal) {
 
 // One system AppKit process per active window. The child sees only the display
 // payload. It exits on EOF even if the extension backend is killed abruptly.
-export function createPanel(ctx, openSession) {
+export function createPanel(ctx, openSession, hover) {
   let child,
     ready = false,
     retryAt = 0;
@@ -58,6 +58,7 @@ export function createPanel(ctx, openSession) {
     const current = child;
     child = undefined;
     ready = false;
+    hover(false);
     current.stdin.end();
     const force = setTimeout(() => current.kill(), 700);
     force.unref();
@@ -76,11 +77,7 @@ export function createPanel(ctx, openSession) {
       ['-l', 'JavaScript', join(ctx.extensionDir, 'macOS', 'panel.js')],
       {
         stdio: ['pipe', 'pipe', 'ignore'],
-        env: {
-          PATH: '/usr/bin:/bin',
-          HOME: homedir(),
-          OTTO_ICON: join(ctx.extensionDir, 'assets', 'icon.png'),
-        },
+        env: { PATH: '/usr/bin:/bin', HOME: homedir() },
       },
     );
     child = proc;
@@ -111,7 +108,8 @@ export function createPanel(ctx, openSession) {
         buffer = lines.pop();
         for (const line of lines) {
           try {
-            const { shown, open } = JSON.parse(line);
+            const { shown, open, hovering } = JSON.parse(line);
+            if (typeof hovering === 'boolean') hover(hovering);
             if (shown) {
               clearTimeout(timeout);
               ready = true;

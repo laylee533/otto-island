@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { createPanel, readResult } from './backend/desktop.mjs';
+import { presentation } from './backend/presentation.mjs';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -20,7 +21,6 @@ export async function activate(ctx) {
   const prefix = '/' + randomBytes(24).toString('hex') + '/';
   const assets = new Map([
     ['', ['text/html', html]],
-    ['icon.png', ['image/png', readFileSync(join(ctx.extensionDir, 'assets', 'icon.png'))]],
     ['panel.css', ['text/css', readFileSync(join(ctx.extensionDir, 'panel.css'))]],
     ['strings.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'strings.mjs'))]],
     ['panel.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'panel.mjs'))]],
@@ -43,7 +43,23 @@ export async function activate(ctx) {
     nextSettings = 0,
     reconnectAt = 0;
   let operation = Promise.resolve();
-  const native = createPanel(ctx, openSession);
+  const view = presentation(publish);
+  const plans = new Map();
+  const native = createPanel(ctx, openSession, (value) => setHover('native', value));
+  let hoverSource;
+  function setHover(source, value) {
+    if (closed || (value ? hoverSource === source : hoverSource !== source)) return;
+    const now = Date.now();
+    hoverSource = value ? source : undefined;
+    for (const row of finished.values()) {
+      if (value) row.pausedAt ??= now;
+      else if (row.pausedAt != null) {
+        row.expires += now - row.pausedAt;
+        row.pausedAt = undefined;
+      }
+    }
+    view.hover(value);
+  }
   const dockWindows = () => process.platform === 'win32' && settings.topEdge !== false;
   const useNative = () => process.platform === 'darwin' && settings.topEdge !== false;
   const abort = new AbortController();
@@ -72,7 +88,7 @@ export async function activate(ctx) {
     if (closed || settings.preview === false) return;
     for (const row of finished.values()) {
       if (reading >= 2) break;
-      if (!row.needsReply || row.expires <= Date.now()) continue;
+      if (!row.needsReply || row.expires <= (row.pausedAt ?? Date.now())) continue;
       row.needsReply = false;
       reading++;
       readResult(row.threadId, row.turnId, abort.signal)
@@ -82,6 +98,7 @@ export async function activate(ctx) {
           row.title = result.title || row.title;
           row.preview = result.text || row.preview;
           row.expires = Date.now() + RESULT_MS;
+          if (hoverSource) row.pausedAt = Date.now();
           publish();
         })
         .catch((err) => {
@@ -95,25 +112,41 @@ export async function activate(ctx) {
   }
 
   // Coalesce bursts from concurrent file watchers and only send visible changes.
-  function publish() {
+  function publish(initial = false) {
     clearTimeout(publishTimer);
     publishTimer = undefined;
     if (closed) return;
     const sessions = rows.map((row) => {
       const detail = trackers.get(row.threadId)?.state;
+      const title = row.title?.trim() || row.project?.trim();
       return {
         id: row.threadId,
-        title: row.title || row.project,
+        turn: detail?.turnId,
+        title,
+        project: row.project && row.project !== title ? row.project : undefined,
+        harness: row.harness?.name,
         state: row.state,
         progress: settings.preview === false ? '' : detail?.progress || row.preview || '',
         tool: row.state === 'waiting' ? row.pending : detail?.tool || row.lastAction || '',
+        target:
+          settings.preview !== false && row.state !== 'waiting'
+            ? detail?.target || row.target
+            : undefined,
+        plan:
+          settings.preview !== false ? detail?.plan || plans.get(row.threadId) || row.plan : undefined,
         started: detail?.started || 0,
         duration: row.duration,
         alert: row.alert,
       };
     });
+    const { pinned, ...display } = view.display(sessions, settings, initial);
+    if (pinned) {
+      const index = sessions.findIndex((row) => row.id === pinned);
+      if (index > 0) sessions.unshift(...sessions.splice(index, 1));
+    }
     const next = JSON.stringify({
       sessions,
+      ...display,
       sound: settings.sound !== false,
       language: settings.language || 'auto',
       docked: dockWindows(),
@@ -141,7 +174,14 @@ export async function activate(ctx) {
       changed();
     }
     try {
-      const tracker = follow(id, changed, failed);
+      const tracker = follow(
+        id,
+        (newTurn) => {
+          if (newTurn) plans.delete(id);
+          changed();
+        },
+        failed,
+      );
       if (tracker) trackers.set(id, tracker);
       else retry.set(id, now + 10000);
     } catch {
@@ -157,6 +197,7 @@ export async function activate(ctx) {
     if (initial) {
       previous.clear();
       finished.clear();
+      plans.clear();
       revision = snapshot.revision;
       epoch = snapshot.epoch;
     }
@@ -180,9 +221,12 @@ export async function activate(ctx) {
         duration,
         alert,
         expires: now + lifetime,
+        pausedAt: hoverSource ? now : undefined,
         turnId: detail?.turnId,
         preview: reply || detail?.progress || '',
         lastAction: detail?.tool || '',
+        target: detail?.target,
+        plan: detail?.plan || plans.get(id),
         needsReply: state === 'completed' && !reply,
       });
     }
@@ -214,11 +258,11 @@ export async function activate(ctx) {
     const running = [];
     for (const [id, row] of current) {
       if (!active(row)) continue;
+      const prior = previous.get(id);
       finished.delete(id);
       if (settings.preview !== false) attach(row, now);
       const event = alerts.get(id);
       if (row.state === 'waiting') {
-        const prior = previous.get(id);
         const alert = event?.revision ?? (prior?.state === 'waiting' ? prior.alert : undefined);
         const pending = ['approval', 'question'].includes(event?.kind)
           ? event.kind
@@ -235,18 +279,22 @@ export async function activate(ctx) {
     }
     for (const id of retry.keys()) if (!current.has(id) || !active(current.get(id))) retry.delete(id);
     for (const [id, row] of finished) {
-      if (row.expires <= now || (id === openedId && row.state === 'completed')) finished.delete(id);
+      if (row.expires <= (row.pausedAt ?? now) || (id === openedId && row.state === 'completed'))
+        finished.delete(id);
     }
+    for (const id of plans.keys())
+      if (!current.has(id) || !active(current.get(id)) || settings.preview === false) plans.delete(id);
     previous = current;
     if (settings.preview === false) {
       for (const row of finished.values()) {
         row.preview = '';
         row.lastAction = '';
+        row.target = row.plan = undefined;
       }
     }
     rows = [...running, ...finished.values()];
     loadResults();
-    publish();
+    publish(initial);
   }
 
   // Only the local, per-activation capability URL serves this window.
@@ -255,7 +303,7 @@ export async function activate(ctx) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; connect-src 'self'; img-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'",
+      "default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'",
     );
     if (
       closed ||
@@ -272,11 +320,18 @@ export async function activate(ctx) {
     if (req.method === 'GET' && path === 'events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       clients.add(res);
-      res.on('close', () => clients.delete(res));
+      res.on('close', () => {
+        clients.delete(res);
+        if (!clients.size) setHover('web', false);
+      });
       res.write('data: ' + payload + '\n\n');
       return;
     }
     if (req.method !== 'POST' || req.headers.origin !== origin) return res.writeHead(403).end();
+    if (path === 'hover/on' || path === 'hover/off') {
+      if (visible && clients.size) setHover('web', path === 'hover/on');
+      return res.writeHead(204).end();
+    }
     if (path.startsWith('open/')) {
       const row = rows.find((s) => encodeURIComponent(s.threadId) === path.slice(5));
       if (!row) return res.writeHead(404).end();
@@ -318,6 +373,7 @@ export async function activate(ctx) {
   const windowOptions = { url: origin + prefix, width: WIDTH, height: HEIGHT };
   async function reconcile() {
     if (closed) return;
+    if (!rows.length && hoverSource) setHover(hoverSource, false);
     const wantsPanel = rows.length && useNative();
     if (!wantsPanel) native.stop();
     if (wantsPanel && (await native.show(payload))) {
@@ -334,11 +390,12 @@ export async function activate(ctx) {
       visible = false;
     }
   }
-  async function refresh() {
+  async function refresh(forceSettings = false) {
     if (closed) return;
+    clearTimeout(timer);
     try {
       const now = Date.now();
-      if (now >= nextSettings) {
+      if (forceSettings || now >= nextSettings) {
         const wasDocked = dockWindows();
         settings = await ctx.readSettings();
         if (dockWindows() && (!nextSettings || !wasDocked)) place = true;
@@ -362,6 +419,16 @@ export async function activate(ctx) {
         );
     }
   }
+  let wakePending = false;
+  ctx.handle('refresh', () => {
+    if (closed || wakePending) return false;
+    wakePending = true;
+    operation = operation.then(() => {
+      wakePending = false;
+      return refresh(true);
+    });
+    return true;
+  });
   ctx.handle('opened', (params) => {
     const id = params?.threadId;
     if (typeof id !== 'string' || !id || id.length > 1024 || closed) return false;
@@ -384,6 +451,26 @@ export async function activate(ctx) {
       });
     return true;
   });
+  ctx.handle('plan', (params) => {
+    const { threadId, done, total, step } = params || {};
+    if (
+      closed ||
+      settings.preview === false ||
+      !rows.some((row) => row.threadId === threadId && active(row))
+    )
+      return false;
+    if (
+      !Number.isSafeInteger(total) ||
+      !Number.isSafeInteger(done) ||
+      total < 1 ||
+      done < 0 ||
+      done > total
+    )
+      return false;
+    plans.set(threadId, { done, total, step: typeof step === 'string' ? step.slice(0, 100) : '' });
+    publish();
+    return true;
+  });
   ctx.handle('status', () => ({
     readError,
     updates,
@@ -403,6 +490,7 @@ export async function activate(ctx) {
     closed = true;
     clearTimeout(timer);
     clearTimeout(publishTimer);
+    view.stop();
     abort.abort();
     native.stop();
     await operation;

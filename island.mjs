@@ -8,9 +8,9 @@ export const html = `<!doctype html>
 <body>
   <section id="island" hidden>
     <header>
-      <div id="grip"></div>
+      <div id="grip"><i></i><i></i><i></i></div>
       <button id="summary" aria-expanded="false" aria-controls="list">
-        <span id="caption"><span id="headline"></span><span id="preview"></span></span>
+        <span id="caption"><span id="headline"></span><span id="preview"></span><progress id="summaryPlan" hidden></progress></span>
         <span id="count"></span><span id="chevron"></span>
       </button>
     </header>
@@ -21,6 +21,7 @@ export const html = `<!doctype html>
     <button class="row">
       <span class="line"><i class="dot"></i><span class="title"></span><span class="badge"></span></span>
       <span class="desc"></span>
+      <span class="plan" hidden><span class="step"></span><progress></progress><span class="ratio"></span></span>
       <span class="meta"><span class="sub"></span><time></time><span class="arrow">↗</span></span>
     </button>
   </template>

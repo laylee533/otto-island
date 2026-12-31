@@ -33,7 +33,7 @@ button:focus-visible {
   margin: 0 auto;
   width: 356px;
   border-radius: 0 0 18px 18px;
-  background: #111010;
+  background: #101216;
   box-shadow:
     0 5px 14px #07111730,
     inset 0 0 0 1px #ffffff1a;
@@ -41,17 +41,37 @@ button:focus-visible {
 }
 #island.expanded {
   width: 408px;
-  background: #131212;
+  background: #111318;
+}
+#island.mini:not(.expanded) {
+  width: 92px;
+  border-radius: 0 0 14px 14px;
+}
+.mini:not(.expanded) header {
+  height: 28px;
+  padding: 0 14px;
+}
+.mini:not(.expanded) #caption,
+.mini:not(.expanded) #chevron {
+  display: none;
+}
+.mini:not(.expanded) #summary {
+  justify-content: flex-end;
 }
 #island.detached {
   border-radius: 23px;
 }
-#island.docked:not(.expanded) {
+#island.docked:not(.expanded, .mini) {
   width: 286px;
   border-radius: 0 0 13px 13px;
 }
 .docked header {
   height: 30px;
+}
+.docked #grip {
+  height: 26px;
+  cursor: default;
+  pointer-events: none;
 }
 .docked #preview {
   display: none;
@@ -64,31 +84,42 @@ header {
   gap: 10px;
 }
 #grip {
-  background: center / 22px 22px no-repeat url('icon.png');
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   width: 24px;
   height: 34px;
   cursor: grab;
+  color: var(--accent);
 }
-.docked #grip {
-  background-size: 18px 18px;
-  height: 26px;
-  cursor: default;
-  pointer-events: none;
+#grip i {
+  width: 3px;
+  height: 19px;
+  border-radius: 5px;
+  background: currentColor;
+  transform: rotate(12deg);
+}
+#grip i:first-child {
+  height: 11px;
+}
+#grip i:last-child {
+  height: 14px;
 }
 [data-state] {
-  --accent: #ff8759;
+  --accent: #68e3c3;
 }
 [data-state='waiting'] {
-  --accent: #ffd36f;
+  --accent: #ffbf68;
 }
 [data-state='failed'] {
-  --accent: #ff686e;
+  --accent: #ff8380;
 }
 [data-state='completed'] {
-  --accent: #f8eddb;
+  --accent: #91baff;
 }
 [data-state='interrupted'] {
-  --accent: #baafa6;
+  --accent: #a7aebb;
 }
 #summary {
   display: flex;
@@ -171,7 +202,7 @@ header {
   display: block;
   width: 100%;
   border-radius: 15px;
-  background: #242222;
+  background: #202329;
   padding: 13px 14px;
   transition: background 0.15s;
 }
@@ -179,7 +210,7 @@ header {
   margin-top: 5px;
 }
 .row:hover {
-  background: #343030;
+  background: #2b3038;
 }
 .line,
 .meta {
@@ -200,7 +231,7 @@ header {
   flex: none;
 }
 .desc {
-  color: #ded9d5;
+  color: #d2d5de;
   line-height: 1.55;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -209,9 +240,51 @@ header {
   overflow-wrap: anywhere;
   margin-top: 7px;
 }
+.plan {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin-top: 7px;
+  font-size: 11.5px;
+  color: #d2d5de;
+}
+.step {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 54%;
+}
+.step:empty {
+  display: none;
+}
+progress {
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  border: 0;
+  border-radius: 2px;
+  background: #41454d;
+  overflow: hidden;
+}
+progress::-webkit-progress-bar {
+  background: transparent;
+}
+progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.plan progress {
+  flex: 1;
+  min-width: 24px;
+}
+.ratio {
+  font-variant-numeric: tabular-nums;
+}
+#summaryPlan {
+  height: 2px;
+}
 .meta {
   margin-top: 8px;
-  color: #b7afaa;
+  color: #a8afba;
   font-size: 11.5px;
 }
 .sub {
@@ -224,7 +297,7 @@ time {
   font-size: 14px;
 }
 #error {
-  color: #ffd36f;
+  color: #ffbf68;
   text-align: center;
   padding: 0 12px 10px;
 }
@@ -247,18 +320,29 @@ time {
   .expanded #drawer {
     transition:
       grid-template-rows var(--motion),
-      opacity 120ms ease 140ms;
+      opacity 140ms ease 60ms;
+  }
+  .expanded .starting {
+    animation: working 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes working {
+    from {
+      opacity: 0.64;
+    }
+    to {
+      opacity: 1;
+    }
   }
   #chevron {
     transition: transform var(--motion);
   }
   #island[data-state='running'] #count,
   .expanded .row[data-state='running'] .badge {
-    background: linear-gradient(105deg, var(--accent) 36%, #fff6e6 47%, #fff6e6 53%, var(--accent) 64%)
+    background: linear-gradient(105deg, var(--accent) 36%, #b9f3e4 47%, #b9f3e4 53%, var(--accent) 64%)
       100% 0 / 260% 100%;
     background-clip: text;
     color: transparent;
-    animation: shine 1.65s steps(42) infinite;
+    animation: shine 2.4s steps(60) infinite;
   }
   @keyframes shine {
     90%,

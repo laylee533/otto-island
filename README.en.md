@@ -3,13 +3,24 @@
 <p align="center">See what your CodexHost sessions are doing and jump straight to the one that needs you.</p>
 <p align="center"><a href="README.md">简体中文</a> · <b>English</b> · <a href="https://github.com/laylee533/ch-progress-island/releases/latest/download/ch-progress-island.zip">Download ZIP</a> · <a href="https://github.com/laylee533/ch-progress-island/releases">Releases</a></p>
 
-<p align="center"><img src="assets/overview-en.png" width="432" alt="A report awaiting a decision above two running sessions for search and mobile layout"></p>
+<p align="center"><img src="assets/overview-en.png" width="656" alt="A report awaiting a decision above two running sessions for search and mobile layout"></p>
 
 You can keep reading a pull request while Codex runs a search benchmark in one thread and checks a mobile layout in another. When a third session needs a decision, Otto Island brings it to the top. Hover to read the latest progress, then click the card to open the right conversation.
 
-Session Island became **Otto Island** in v1.4.1. Update the existing extension to keep your settings.
+Session Island is now **Otto Island**. Search for Otto Island in the CodexHost plugin marketplace. Existing users can update in place and keep their settings.
 
-The lower left of each expanded card shows the last recognized action in the turn, such as a file read, directory listing, command or edit. The label stays after the tool returns and resets on a new turn. Pending approvals and questions take priority. The ↗ beside the timer indicates that you can click the whole card.
+## From the first message to the final reply
+
+<p align="center"><img src="assets/native-en-popup.png" width="432" alt="One session card showing the current step, 3/5 progress and the last edited file"></p>
+
+- **Start a turn.** Send the first message in a new thread or follow up on a finished one. The island opens for about 2.5 seconds. While the first update is pending, the card reads “Working on your request…” with the project and harness names when available. The first action or progress message replaces that line in place.
+- **Follow a plan.** When structured steps are available, the bar shows the fraction of completed steps. Expand to see the current step and count, such as 3/5. For tasks with text updates alone, the card shows the latest message.
+- **See what just happened.** The lower left shows the latest recognized action in this turn, such as a file edit or a test run. File actions show the filename and commands show their category. The label stays after the tool returns and resets on the next turn. Pending approvals and questions take priority.
+- **Read a result.** The island opens for about 4 seconds on completion. The result card usually stays available for about 12 seconds. Hover to pause expiry and rotation, then move away to resume. If a turn finishes between activity checks, you may see just the result. Click anywhere on the card marked ↗ to open its thread.
+
+<p align="center"><img src="assets/native-en-mini.png" width="84" alt="Mini mode with two running sessions"></p>
+
+The collapsed island cycles through running sessions about every 5 seconds. Recent activity gets priority, with pending decisions and failures first. With mini mode enabled, the island shrinks to the icon and count after 15 seconds without updates when all sessions are running. Hover or wait for an update to restore it.
 
 ## macOS top-edge panel
 
@@ -20,7 +31,7 @@ Starting with v1.3.0, the ZIP includes a native macOS panel, enabled by default.
 
 **Catch replies even when a task finishes in a second.** Some sessions return an answer before the first progress update. With previews enabled, the panel keeps the last progress text and tries to retrieve the final answer. Hover to read the excerpt, which stays for about 12 seconds after it arrives. Fast replies were verified with DeepSeek Harness. Live progress during a turn comes from local Codex records.
 
-## Windows docking and session switching · v1.4.0
+## Windows docking and session switching
 
 On Windows, the transparent CH window docks at the screen’s top edge. The compact view measures 286 × 30 logical pixels. Hover for details. A taskbar placed at the top can overlap the island. Turn off **Dock to the top edge on macOS and Windows** for the draggable standard window. Linux and macOS installations where the native panel fails to launch also use the standard window.
 
@@ -37,8 +48,8 @@ Expansion takes about 290 ms and collapse about 210–250 ms. A moving highlight
 
 - **Hover over the title** to see progress, tool activity and elapsed time for each session. Scroll longer lists. Move away or press Escape to collapse.
 - **Click a card** to open its thread by ID in the CodexHost desktop shell. Handle approvals and questions in the original conversation.
-- **Spot changes** through gold for waiting, orange for running, ivory for completed and red for failed. Results stay visible for about 12 seconds. Detected interruptions stay for about 5 seconds.
-- **Drag the OTTO icon** to move the window with docking off. CodexHost remembers where you leave it.
+- **Spot changes** through amber for waiting, mint for running, blue for completed and red for failed. Results stay visible for about 12 seconds. Detected interruptions stay for about 5 seconds.
+- **Drag the three bars** to move the window with docking off. CodexHost remembers where you leave it.
 
 Screenshots show the actual panel with sample sessions on a presentation background. The window is transparent around the pill on your desktop.
 
@@ -56,21 +67,23 @@ Requires the CodexHost desktop shell with managed extension windows and the acti
 
 | Option | Default | Behavior |
 | --- | --- | --- |
+| Pop up on turn start and completion | On | One switch controls both events. Hover still works when off |
+| Mini mode after 15 seconds without updates | Off | Shrinks when all sessions are running. Hover or an update restores the panel |
 | Dock to the top edge on macOS and Windows | On | Uses an on-demand native panel on macOS and a compact CH window on Windows |
 | Play short alerts | On | Plays a macOS sound or a Web Audio chime for new host notifications |
 | Show local progress and reply previews | On | Shows progress, activity, elapsed time and replies. Turn off to use the host activity summary alone |
 | Panel language | System | Choose English or Simplified Chinese. Session text stays in its original language |
 
-## Performance · v1.4.0
+## Performance · v1.5.0
 
-Apple M4, 24 GiB RAM, macOS 27.3, CodexHost 0.70.0. The collapsed panel measured 30 points high at Y = 0 on an external primary display. With one real session running, we sampled the two processes below once per second for 31.74 seconds. CPU is relative to one logical core and RSS includes shared pages. The main CH window, GPU and any short-lived result lookup are outside this sample.
+Apple M4, 24 GiB RAM, macOS 27.3, CodexHost 0.70.0. The collapsed panel measured 30 points high at Y = 0 on an external primary display. With two local sessions running, we sampled the two processes below once per second for 31.82 seconds. CPU is relative to one logical core and RSS includes shared pages. The main CH window, GPU and any short-lived result lookup are outside this sample.
 
 | Process | Mean CPU | Mean RSS |
 | --- | ---: | ---: |
-| Backend | 0.063% | 51.7 MiB |
-| macOS panel | 0.063% | 32.4 MiB |
+| Backend | 0.094% | 46.8 MiB |
+| macOS panel | 0.251% | 33.1 MiB |
 
-In a separate 30-second run, eight simulated sessions each wrote two updates per second. The first card of the expanded standard window in headless Chrome registered **60 of 60** changes. Median latency from a write to an already watched file to the DOM update was **154 ms**, with **157 ms at P95** and zero main-thread tasks over 50 ms. Session discovery and completed-reply retrieval take additional time. A Chromium simulation on macOS exercised the Windows code path at 150% scaling, including moving a saved window to Y = 0, hover, navigation and undocking. Windows taskbar stacking, mixed-DPI monitors and a built-in notched primary display still need device testing.
+In a separate 30-second run, eight simulated sessions each wrote two updates per second. The first card of the expanded standard window in headless Chrome registered **60 of 60** changes. Median latency from a write to an already watched file to the DOM update was **154 ms**, with **158 ms at P95** and zero main-thread tasks over 50 ms. Session discovery and completed-reply retrieval take additional time. A Chromium simulation on macOS exercised the Windows code path at 150% scaling, including moving a saved window to Y = 0, hover, navigation and undocking. Windows taskbar stacking, mixed-DPI monitors and a built-in notched primary display still need device testing.
 
 ## Standard window performance baseline · v1.1.0
 
@@ -93,6 +106,8 @@ The load test appended two progress updates per second to each of eight temporar
 The CH web shell reports active session changes. The Desktop renderer observes the active marker on local sidebar rows. On foreground navigation, only the thread ID is sent to the local extension backend to dismiss the matching completion card. Dismissal affects the island alone.
 
 CodexHost provides session titles, state and notification records in an activity snapshot of up to 32 sessions. With previews enabled, the extension uses the local Codex index in read-only mode to resolve active IDs to JSONL files under the sessions directory. It starts with the most recent 2 MiB per file and follows appends. The extension supports resumed threads with dual-ID filenames. When the turn starts before the initial read window, the plugin also looks up the start time and latest progress in the local thread_history index. The window receives assistant progress excerpts of up to 320 characters, tool categories and available timing data. Previews can include project information. You can turn them off before screen sharing. Titles remain visible.
+
+Plan progress comes from structured steps in local records. When CH shows a single conversation and the active local session is running, the extension can also read the completed count, total and current step from the task list near the composer. Background sessions rely on local records. A plan last updated before the initial read window may only appear on its next update. Turning off previews disables these reads.
 
 When a session completes, the extension uses the reply in the local turn record first. If the reply is missing and previews are enabled, it reads the latest turn with `codexhost thread read <thread ID> --format json`. It checks the thread ID and any known turn ID, then takes up to 320 characters. At most two lookups run concurrently, with a 2.5-second timeout per attempt and up to three attempts per result. If the host has no result, the card keeps the available progress or status.
 
