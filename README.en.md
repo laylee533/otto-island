@@ -16,7 +16,9 @@ Session Island is now **Otto Island**. Search for Otto Island in the CodexHost p
 - **Start a turn.** Send the first message in a new thread or follow up on a finished one. The island opens for about 2.5 seconds. While the first update is pending, the card reads “Working on your request…” with the project and harness names when available. The first action or progress message replaces that line in place.
 - **Follow a plan.** When structured steps are available, the bar shows the fraction of completed steps. Expand to see the current step and count, such as 3/5. For tasks with text updates alone, the card shows the latest message.
 - **See what just happened.** The lower left shows the latest recognized action in this turn, such as a file edit or a test run. File actions show the filename and commands show their category. The label stays after the tool returns and resets on the next turn. Pending approvals and questions take priority.
-- **Read a result.** The island opens for about 4 seconds on completion. The result card usually stays available for about 12 seconds. Hover to pause expiry and rotation, then move away to resume. If a turn finishes between activity checks, you may see just the result. Click anywhere on the card marked ↗ to open its thread.
+- **Identify agents.** Expanded cards show the CH agent icon beside the title. The extension caches icons locally by harness ID and uses the Codex icon bundled with CH. If the icon is unavailable, the card uses the initial of the agent name when available. Threads with the same agent share an icon.
+- **Find a failed session.** The header, popup and click target follow the same thread. When several events arrive together, the latest failure takes priority. Hover to open the full list with that thread first.
+- **Read a result.** The island opens for about 4 seconds on completion or failure. The result card usually stays available for about 12 seconds. Hover to pause expiry and rotation, then move away to resume. If a turn finishes between activity checks, you may see just the result. Click anywhere on the card marked ↗ to open its thread.
 
 <p align="center"><img src="assets/native-en-mini.png" width="84" alt="Mini mode with two running sessions"></p>
 
@@ -67,7 +69,7 @@ Requires the CodexHost desktop shell with managed extension windows and the acti
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| Pop up on turn start and completion | On | One switch controls both events. Hover still works when off |
+| Pop up on turn start, completion or failure | On | One switch controls all three events. Hover still works when off |
 | Mini mode after 15 seconds without updates | Off | Shrinks when all sessions are running. Hover or an update restores the panel |
 | Dock to the top edge on macOS and Windows | On | Uses an on-demand native panel on macOS and a compact CH window on Windows |
 | Play short alerts | On | Plays a macOS sound or a Web Audio chime for new host notifications |

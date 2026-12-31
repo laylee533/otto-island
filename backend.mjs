@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { createPanel, readResult } from './backend/desktop.mjs';
 import { presentation } from './backend/presentation.mjs';
+import { agentIcons } from './backend/icons.mjs';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -45,7 +46,8 @@ export async function activate(ctx) {
   let operation = Promise.resolve();
   const view = presentation(publish);
   const plans = new Map();
-  const native = createPanel(ctx, openSession, (value) => setHover('native', value));
+  const icons = agentIcons(ctx, changed);
+  const native = createPanel(ctx, openSession, (value) => setHover('native', value), icons);
   let hoverSource;
   function setHover(source, value) {
     if (closed || (value ? hoverSource === source : hoverSource !== source)) return;
@@ -125,6 +127,8 @@ export async function activate(ctx) {
         title,
         project: row.project && row.project !== title ? row.project : undefined,
         harness: row.harness?.name,
+        icon: icons.lookup(row.harness?.id),
+        initial: Array.from(row.harness?.name?.trim() || row.harness?.id || '')[0]?.toUpperCase(),
         state: row.state,
         progress: settings.preview === false ? '' : detail?.progress || row.preview || '',
         tool: row.state === 'waiting' ? row.pending : detail?.tool || row.lastAction || '',
@@ -140,8 +144,10 @@ export async function activate(ctx) {
       };
     });
     const { pinned, ...display } = view.display(sessions, settings, initial);
-    if (pinned) {
-      const index = sessions.findIndex((row) => row.id === pinned);
+    // The first frame of a hover is drawn before the panel can report it to us.
+    const firstId = hoverSource ? pinned : display.focusId;
+    if (firstId) {
+      const index = sessions.findIndex((row) => row.id === firstId);
       if (index > 0) sessions.unshift(...sessions.splice(index, 1));
     }
     const next = JSON.stringify({
@@ -159,7 +165,7 @@ export async function activate(ctx) {
     for (const client of clients) client.write('data: ' + payload + '\n\n');
   }
   function changed() {
-    publishTimer ??= setTimeout(publish, 90);
+    if (!closed) publishTimer ??= setTimeout(publish, 90);
   }
   function remove(id) {
     trackers.get(id)?.close();
@@ -203,8 +209,11 @@ export async function activate(ctx) {
     }
     const alerts = new Map();
     if (revision !== snapshot.revision) {
-      for (const event of snapshot.notifications) {
-        if (event.revision > revision) alerts.set(event.threadId, event);
+      for (const event of snapshot.notifications
+        .filter((item) => item.revision > revision)
+        .sort((a, b) => a.revision - b.revision)) {
+        alerts.delete(event.threadId);
+        alerts.set(event.threadId, event);
       }
       revision = snapshot.revision;
     }
@@ -214,6 +223,7 @@ export async function activate(ctx) {
       const started = detail?.started;
       const duration = started ? Math.max(0, now - started) : undefined;
       const lifetime = state === 'interrupted' ? 5000 : RESULT_MS;
+      finished.delete(id);
       finished.set(id, {
         ...row,
         threadId: id,
@@ -246,7 +256,11 @@ export async function activate(ctx) {
     // A fast turn can enter and leave the running state between activity snapshots.
     if (!initial) {
       for (const [id, row] of current) {
-        if (row.state !== 'completed' || finished.has(id) || previous.get(id)?.state === 'completed')
+        if (
+          !['completed', 'failed'].includes(row.state) ||
+          finished.has(id) ||
+          previous.get(id)?.state === row.state
+        )
           continue;
         // Codex thread timestamps use Unix seconds. Other harnesses may provide milliseconds.
         const seconds = row.updatedAt < 1e12;
@@ -303,7 +317,7 @@ export async function activate(ctx) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'",
+      "default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'",
     );
     if (
       closed ||
@@ -313,6 +327,17 @@ export async function activate(ctx) {
     )
       return res.writeHead(403).end();
     const path = req.url.slice(prefix.length);
+    if (req.method === 'GET' && path.startsWith('icons/')) {
+      const icon = icons.get(path.slice(6));
+      if (!icon) return res.writeHead(404).end();
+      return res
+        .writeHead(200, {
+          'Content-Type': icon.type,
+          'Cache-Control': 'private, max-age=3600',
+          'Content-Security-Policy': "sandbox; default-src 'none'",
+        })
+        .end(icon.bytes);
+    }
     if (req.method === 'GET' && assets.has(path)) {
       const [type, body] = assets.get(path);
       return res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' }).end(body);
@@ -480,6 +505,7 @@ export async function activate(ctx) {
     nativePanel: native.ready,
     sessions: rows.map((row) => ({
       state: row.state,
+      hasAgentIcon: !!icons.get(row.harness?.id),
       hasProgress: !!(trackers.get(row.threadId)?.state.progress || row.preview),
       hasStart: !!trackers.get(row.threadId)?.state.started,
     })),

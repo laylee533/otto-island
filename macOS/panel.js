@@ -240,8 +240,15 @@ function action(parent, index) {
   parent.addSubview(button);
   return button;
 }
+const agentImages = new Map();
 function card(index) {
   const view = rounded(list, 0x202329, 14);
+  const icon = $.NSImageView.alloc.initWithFrame(rect(15, 69, 17, 17));
+  icon.imageScaling = $.NSImageScaleProportionallyUpOrDown;
+  view.addSubview(icon);
+  const initial = label(view, 12, $.NSFontWeightSemibold, 0xd2d5de);
+  initial.alignment = $.NSTextAlignmentCenter;
+  initial.frame = rect(14, 68, 19, 18);
   const name = label(view, 14, $.NSFontWeightSemibold, 0xffffff);
   const badge = label(view, 12, $.NSFontWeightMedium, colors.running, true);
   const text = label(view, 13, $.NSFontWeightRegular, 0xd2d5de);
@@ -253,7 +260,7 @@ function card(index) {
   const step = label(view, 11, $.NSFontWeightRegular, 0xd2d5de);
   const ratio = label(view, 11, $.NSFontWeightMedium, 0xd2d5de, true);
   const button = action(view, index);
-  return { view, name, badge, text, sub, clock, button, progress, step, ratio };
+  return { view, icon, initial, name, badge, text, sub, clock, button, progress, step, ratio };
 }
 function elapsed() {
   if (!expanded) return;
@@ -269,10 +276,11 @@ function elapsed() {
 function updateList(width, height) {
   const w = width - 16;
   const contentHeight = rows.length * 103 - 5;
-  const wasTop =
-    Number(list.frame.size.height) -
-    Number(scroll.contentView.bounds.origin.y) -
-    Number(scroll.contentView.bounds.size.height);
+  const wasTop = scroll.hidden
+    ? 0
+    : Number(list.frame.size.height) -
+      Number(scroll.contentView.bounds.origin.y) -
+      Number(scroll.contentView.bounds.size.height);
   scroll.frame = rect(8, 8, w, height - 8);
   list.frame = rect(0, 0, w, contentHeight);
   while (cards.length > rows.length) cards.pop().view.removeFromSuperview;
@@ -280,7 +288,13 @@ function updateList(width, height) {
     if (!cards[index]) cards.push(card(index));
     const c = cards[index];
     c.view.frame = rect(0, contentHeight - index * 103 - 98, w, 98);
-    c.name.frame = rect(14, 67, w - 124, 21);
+    const image = agentImages.get(row.icon);
+    c.icon.hidden = !image;
+    if (image) c.icon.image = image;
+    c.initial.hidden = !!image || !row.initial;
+    c.initial.stringValue = row.initial || '';
+    const inset = image || row.initial ? 38 : 14;
+    c.name.frame = rect(inset, 67, w - 110 - inset, 21);
     c.badge.frame = rect(w - 105, 68, 91, 19);
     c.text.maximumNumberOfLines = row.plan ? 1 : 2;
     c.text.frame = row.plan ? rect(14, 47, w - 28, 18) : rect(14, 28, w - 28, 36);
@@ -384,7 +398,6 @@ function layout(animate) {
   body.frame = rect(0, 0, width, height);
   cap.frame = rect(0, height - 16, width, 16);
   header.frame = rect(0, extra, width, bar);
-  scroll.hidden = !expanded;
   if (expanded) updateList(width, extra);
   else {
     for (const c of cards) {
@@ -394,6 +407,7 @@ function layout(animate) {
     if (timer) timer.invalidate;
     timer = null;
   }
+  scroll.hidden = !expanded;
   const target = rect(
     Math.round(frame.origin.x + (frame.size.width - width) / 2),
     top - height,
@@ -466,14 +480,27 @@ function read() {
     return;
   }
   partial.appendData(bytes);
-  if (Number(partial.length) > 2097152) throw Error('Snapshot too large');
   const decoded = $.NSString.alloc.initWithDataEncoding(partial, $.NSUTF8StringEncoding);
-  if (typeof decoded.js === 'string' && decoded.js.endsWith('\n')) {
-    const lines = decoded.js.trimEnd().split('\n');
-    partial.length = 0;
-    receive(JSON.parse(lines[lines.length - 1]));
-    send({ shown: true });
+  const text = decoded.isNil() ? '' : decoded.js;
+  const end = text.lastIndexOf('\n');
+  if (end >= 0) {
+    const lines = text.slice(0, end).split('\n');
+    partial.setData($(text.slice(end + 1)).dataUsingEncoding($.NSUTF8StringEncoding));
+    let snapshot;
+    for (const line of lines) {
+      const message = JSON.parse(line);
+      if (message.icon) {
+        const bytes = $.NSData.alloc.initWithBase64EncodedStringOptions(message.image, 0);
+        const image = $.NSImage.alloc.initWithData(bytes);
+        if (!image.isNil()) agentImages.set(message.icon, image);
+      } else snapshot = message;
+    }
+    if (snapshot) {
+      receive(snapshot);
+      send({ shown: true });
+    }
   }
+  if (Number(partial.length) > 2097152) throw Error('Snapshot too large');
   input.waitForDataInBackgroundAndNotify;
 }
 function protect(fn) {

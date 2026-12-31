@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "ch-progress-island",
   "name": { "en": "Otto Island", "zh-CN": "Otto Island" },
-  "version": "1.5.0",
+  "version": "1.5.1",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/otto-island",
   "description": {
@@ -10,8 +10,8 @@
     "zh-CN": "在桌面浮窗里查看本机任务，悬停阅读 Codex 实时进度，优先处理等待审批和回答的会话，点击卡片直达原会话。"
   },
   "details": {
-    "en": "Dock on macOS or Windows. Preview new turns and completed replies, rotate between sessions and hover to pause. Optional mini mode shrinks the island after 15 quiet seconds. Previews use local Codex activity, available plan steps and the CH CLI for missing replies. macOS runs the bundled AppKit panel on demand.",
-    "zh-CN": "macOS 和 Windows 支持贴顶显示。新一轮开始和完成时可自动弹出，多会话轮换，悬停暂停倒计时。可选迷你模式在 15 秒无更新后缩小。预览使用本机 Codex 记录与可用的计划步骤，缺少回复时通过 CH 命令行补读。macOS 按需启动内置 AppKit 面板。"
+    "en": "Dock on macOS or Windows. Identify agents by their icons. Preview turn starts, replies and failures. Hover to pause rotation and result expiry. Optional mini mode shrinks the island after 15 quiet seconds. Previews use local Codex activity, plan steps and the CH CLI for missing replies. macOS runs the bundled AppKit panel on demand.",
+    "zh-CN": "macOS 和 Windows 支持贴顶显示。卡片显示 Agent 图标，新一轮开始、完成或失败时可自动弹出。多会话轮换，悬停暂停倒计时。可选迷你模式在 15 秒无更新后缩小。预览使用本机 Codex 记录与可用的计划步骤，缺少回复时通过 CH 命令行补读。macOS 按需启动内置 AppKit 面板。"
   },
   "categories": ["workflow", "interface"],
   "icon": "assets/icon.png",
@@ -21,7 +21,7 @@
       "key": "autoPop",
       "type": "boolean",
       "default": true,
-      "label": { "en": "Pop up on turn start and completion", "zh-CN": "会话开始新一轮和完成时自动弹出" }
+      "label": { "en": "Pop up on turn start, completion or failure", "zh-CN": "会话开始新一轮、完成或失败时自动弹出" }
     },
     {
       "key": "mini",

@@ -49,7 +49,8 @@ export async function readResult(id, turnId, signal) {
 
 // One system AppKit process per active window. The child sees only the display
 // payload. It exits on EOF even if the extension backend is killed abruptly.
-export function createPanel(ctx, openSession, hover) {
+export function createPanel(ctx, openSession, hover, icons) {
+  const sent = new Set();
   let child,
     ready = false,
     retryAt = 0;
@@ -67,6 +68,13 @@ export function createPanel(ctx, openSession, hover) {
   function update(payload) {
     if (!child || !child.stdin.writable) return;
     const message = { ...JSON.parse(payload), strings };
+    // Send each image once per panel process, independently of progress updates.
+    for (const { icon } of message.sessions) {
+      if (!icon || sent.has(icon)) continue;
+      const bytes = icons.get(icon).bytes;
+      child.stdin.write(JSON.stringify({ icon, image: bytes.toString('base64') }) + '\n');
+      sent.add(icon);
+    }
     child.stdin.write(JSON.stringify(message) + '\n');
   }
   async function show(payload) {
@@ -81,6 +89,7 @@ export function createPanel(ctx, openSession, hover) {
       },
     );
     child = proc;
+    sent.clear();
     return new Promise((resolve) => {
       const timeout = setTimeout(failed, 2500);
       function failed(reason) {

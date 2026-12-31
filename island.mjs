@@ -19,7 +19,7 @@ export const html = `<!doctype html>
   </section>
   <template id="card">
     <button class="row">
-      <span class="line"><i class="dot"></i><span class="title"></span><span class="badge"></span></span>
+      <span class="line"><span class="agent" hidden><img alt="" draggable="false" hidden><span></span></span><i class="dot"></i><span class="title"></span><span class="badge"></span></span>
       <span class="desc"></span>
       <span class="plan" hidden><span class="step"></span><progress></progress><span class="ratio"></span></span>
       <span class="meta"><span class="sub"></span><time></time><span class="arrow">↗</span></span>

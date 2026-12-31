@@ -1,7 +1,7 @@
 const ROTATE_MS = 5000;
 const MINI_MS = 15000;
 const START_MS = 2500;
-const COMPLETE_MS = 4000;
+const RESULT_MS = 4000;
 
 // Both renderers receive the same focus, popup and compact state. Keep a single
 // deadline timer, even when many session logs are changing at the same time.
@@ -16,11 +16,12 @@ export function presentation(notify) {
   let prior = new Map();
   let hovering = false;
   let pinned;
+  let focusId;
 
   function hover(value) {
     if (value === hovering) return;
     hovering = value;
-    pinned = value ? popup?.id : undefined;
+    pinned = value ? focusId : undefined;
     popup = undefined;
     nextRotation = 0;
     quietSince = Date.now();
@@ -33,7 +34,7 @@ export function presentation(notify) {
     const byId = new Map(sessions.map((row) => [row.id, row]));
     const running = sessions.filter((row) => row.state === 'running');
     const waiting = sessions.find((row) => row.state === 'waiting');
-    const failure = sessions.find((row) => row.state === 'failed');
+    const failure = sessions.findLast((row) => row.state === 'failed');
     const completed = sessions.filter((row) => row.state === 'completed');
     const fresh = sessions.filter((row) => {
       const last = prior.get(row.id);
@@ -67,13 +68,15 @@ export function presentation(notify) {
       (settings.autoPop === false || now >= popup.until || byId.get(popup.id)?.state !== popup.state)
     )
       popup = undefined;
-    const finish = fresh.find((row) => row.state === 'completed');
+    const failed = fresh.findLast((row) => row.state === 'failed');
+    const finish = fresh.findLast((row) => row.state === 'completed');
     const start = fresh.find(
       (row) => row.state === 'running' && prior.get(row.id)?.state !== 'waiting',
     );
-    if (!initial && !hovering && settings.autoPop !== false && (finish || start)) {
-      const row = finish || start;
-      popup = { id: row.id, state: row.state, until: now + (finish ? COMPLETE_MS : START_MS) };
+    // A newer failure may replace a failure. Other events wait for the normal summary.
+    const row = failed || (popup?.state === 'failed' ? undefined : finish || start);
+    if (!initial && !hovering && settings.autoPop !== false && row) {
+      popup = { id: row.id, state: row.state, until: now + (row === start ? START_MS : RESULT_MS) };
     }
     // If a result is read asynchronously, leave enough time to read it in the open card.
     if (
@@ -81,7 +84,7 @@ export function presentation(notify) {
       !prior.get(popup.id)?.progress &&
       byId.get(popup.id)?.progress
     ) {
-      popup.until = now + COMPLETE_MS;
+      popup.until = now + RESULT_MS;
     }
     const active = new Set(running.map((row) => row.id));
     order = order.filter((id) => active.has(id));
@@ -101,7 +104,8 @@ export function presentation(notify) {
       selectedAt = now;
       nextRotation = 0;
     }
-    const priority = waiting || failure || popup || finish || completed.at(-1);
+    if (pinned && !byId.has(pinned)) pinned = undefined;
+    const priority = popup || byId.get(pinned) || waiting || failure || finish || completed.at(-1);
     const mini =
       !!settings.mini &&
       running.length > 0 &&
@@ -123,8 +127,8 @@ export function presentation(notify) {
     } else nextRotation = 0;
     if (Number.isFinite(deadline) && !hovering) timer = setTimeout(notify, Math.max(1, deadline - now));
     prior = byId;
-    if (pinned && !byId.has(pinned)) pinned = undefined;
-    return { focusId: priority?.id || selected || sessions[0]?.id, popupId: popup?.id, pinned, mini };
+    focusId = priority?.id || selected || sessions[0]?.id;
+    return { focusId, popupId: popup?.id, pinned, mini };
   }
   return { display, hover, stop: () => clearTimeout(timer) };
 }

@@ -67,6 +67,21 @@ function showCards() {
     }
     if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
     button.dataset.state = row.state;
+    const agent = button.querySelector('.agent');
+    agent.hidden = !row.icon && !row.initial;
+    agent.title = row.harness || '';
+    setText(agent.lastElementChild, row.initial || '');
+    const image = agent.firstElementChild;
+    if (!row.icon) {
+      image.hidden = true;
+      image.removeAttribute('src');
+    } else if (image.getAttribute('src') !== 'icons/' + row.icon) {
+      image.hidden = true;
+      image.onload = () => {
+        image.hidden = false;
+      };
+      image.src = 'icons/' + row.icon;
+    }
     setText(
       button.querySelector('.title'),
       row.title || (row.state === 'running' ? words.newChat : words.untitled),
@@ -108,8 +123,10 @@ function expand(value) {
   island.classList.toggle('expanded', value);
   summary.setAttribute('aria-expanded', String(value));
   list.inert = !value;
-  if (value) showCards();
-  else {
+  if (value) {
+    showCards();
+    list.scrollTop = 0;
+  } else {
     stopTimer();
     get('error').hidden = true;
   }
@@ -161,7 +178,7 @@ function headline() {
     get('count'),
     island.classList.contains('mini') && !expanded
       ? String(running)
-      : !expanded && result
+      : result && (!expanded || popupId || first.state === 'failed')
         ? words[first.state]
         : counts.join(' · ') || words[first.state],
   );
@@ -213,7 +230,10 @@ function render(data) {
   if (fresh.length) {
     lastAlert = Math.max(...fresh.map((r) => r.alert));
     const event =
-      fresh.find((r) => r.state === 'waiting') || fresh.find((r) => r.state === 'failed') || fresh[0];
+      fresh.find((r) => r.id === focusId) ||
+      fresh.find((r) => r.state === 'waiting') ||
+      fresh.find((r) => r.state === 'failed') ||
+      fresh[0];
     focusId ??= event.id;
     island.classList.add('pulse');
     if (data.sound) chime(event.state).catch(() => console.warn('Audio unavailable'));
