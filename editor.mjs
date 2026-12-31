@@ -1,3 +1,5 @@
+import { defaults, parseShortcut, recordedShortcut } from './shortcuts.mjs';
+
 const params = new URLSearchParams(location.hash.slice(1));
 const key = params.get('key');
 const language = params.get('language');
@@ -7,6 +9,20 @@ document.documentElement.lang = zh ? 'zh-CN' : 'en';
 const t = zh
   ? {
       title: '快速消息',
+      shortcuts: '快捷键',
+      shortcut: 'macOS 全局',
+      localShortcut: 'CH 窗口内',
+      record: '请按组合键…',
+      help: '点击按键录制新组合，按 Esc 取消录制。',
+      badShortcut: '请用 Ctrl、Alt 或 Cmd 搭配主键，可加 Shift。',
+      taken: '全局快捷键已被占用或不可用，请换一个组合。',
+      duplicate: '两个快捷键相同，请更换其中一个。',
+      changed: '设置已在其他位置更新，请返回后重新打开。',
+      off: '已关闭',
+      disable: '关闭',
+      restore: '恢复默认',
+      save: '保存',
+      saved: '快捷键已保存',
       recent: '最近的本机会话',
       search: '搜索会话、项目或 Agent',
       empty: '没有匹配的会话',
@@ -45,6 +61,20 @@ const t = zh
     }
   : {
       title: 'Quick message',
+      shortcuts: 'Keyboard shortcuts',
+      shortcut: 'macOS global',
+      localShortcut: 'Inside CH',
+      record: 'Press a shortcut…',
+      help: 'Click a shortcut to record. Press Esc to cancel recording.',
+      badShortcut: 'Combine Ctrl, Alt or Cmd with a key. Shift is optional.',
+      taken: 'Global shortcut in use or unavailable. Choose another.',
+      duplicate: 'Choose different shortcuts for each scope.',
+      changed: 'Settings changed elsewhere. Go back and reopen this page.',
+      off: 'Off',
+      disable: 'Disable',
+      restore: 'Restore defaults',
+      save: 'Save',
+      saved: 'Shortcuts saved',
       recent: 'Recent local sessions',
       search: 'Search sessions, projects or agents',
       empty: 'No matching sessions',
@@ -87,6 +117,10 @@ const content = get('content'),
   actions = get('actions'),
   back = get('back'),
   close = get('close');
+const keyboard = button(zh ? '快捷键' : 'Shortcuts', shortcuts, 'keyboard');
+keyboard.title = t.shortcuts;
+keyboard.setAttribute('aria-label', t.shortcuts);
+close.before(keyboard);
 close.title = t.close;
 back.title = t.back;
 let busy = false,
@@ -132,6 +166,7 @@ function reset(title, detail) {
   get('title').textContent = title;
   get('detail').textContent = detail;
   back.hidden = true;
+  keyboard.hidden = true;
   content.oninput = null;
   content.replaceChildren();
   actions.replaceChildren();
@@ -239,8 +274,120 @@ function icon(row) {
   return host;
 }
 let searchTerm = '';
+async function shortcuts() {
+  reset(t.shortcuts, t.title);
+  back.hidden = false;
+  back.onclick = () => cancel(start);
+  const token = generation;
+  status(t.loading);
+  let result;
+  try {
+    result = await request('shortcuts');
+  } catch (e) {
+    if (generation === token) showError(e);
+    return;
+  }
+  if (generation !== token) return;
+  const previous = result.values;
+  const values = { ...previous };
+  const mac = navigator.platform.startsWith('Mac');
+  const keys = Object.keys(values).reverse();
+  const refresh = [];
+  const restore = button(t.restore, () => {
+    for (const field of keys) values[field] = defaults[field];
+    update();
+  });
+  const save = button(
+    t.save,
+    async () => {
+      if (busy || confirming) return;
+      busy = content.inert = actions.inert = back.disabled = close.disabled = true;
+      status(t.submitting);
+      try {
+        const saved = await request('saveShortcuts', { previous, values });
+        Object.assign(previous, saved.values);
+        Object.assign(values, saved.values);
+        result.ready = true;
+        update();
+        status(t.saved);
+      } catch (e) {
+        showError(e);
+      } finally {
+        busy = content.inert = actions.inert = back.disabled = close.disabled = false;
+      }
+    },
+    'primary',
+  );
+  actions.append(restore, save);
+  function update() {
+    for (const render of refresh) render();
+    dirty = keys.some((field) => previous[field] !== values[field]);
+    const invalid = keys.some((field) => parseShortcut(values[field]) === undefined);
+    const global = parseShortcut(values.shortcut);
+    const duplicate = global && global.name === parseShortcut(values.localShortcut)?.name;
+    const retry = global && !result.ready;
+    save.disabled = (!dirty && !retry) || invalid || !!duplicate;
+    if (invalid) status(t.badShortcut, true);
+    else if (duplicate) status(t.duplicate, true);
+    else if (!dirty && retry) status(t.taken, true);
+    else status(t.help);
+  }
+  for (const field of keys) {
+    const row = el('div', undefined, 'shortcut');
+    const name = el('strong', t[field]);
+    const record = button('', () => {
+      record.focus();
+      record.classList.add('recording');
+      record.textContent = t.record;
+      status(t.badShortcut);
+    });
+    const disable = button(t.disable, () => {
+      values[field] = 'off';
+      update();
+    });
+    disable.setAttribute('aria-label', t.disable + ' ' + t[field]);
+    row.append(name, record, disable);
+    content.append(row);
+    function render() {
+      const binding = parseShortcut(values[field]);
+      const label = binding
+        ? binding.name
+            .replace('Alt', mac ? 'Option' : 'Alt')
+            .replace('Cmd', mac ? 'Cmd' : 'Win')
+            .split('+')
+            .join(' + ')
+        : binding === null
+          ? t.off
+          : values[field];
+      record.textContent = label;
+      record.setAttribute('aria-label', t[field] + ' ' + label);
+      record.classList.remove('recording');
+      disable.disabled = binding === null;
+    }
+    refresh.push(render);
+    record.onblur = () => {
+      if (record.classList.contains('recording')) update();
+    };
+    record.onkeydown = (event) => {
+      if (!record.classList.contains('recording')) return;
+      event.stopPropagation();
+      if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) return;
+      event.preventDefault();
+      if (event.repeat || event.isComposing || event.keyCode === 229) return;
+      if (event.key === 'Escape') return update();
+      if (['Control', 'Shift', 'Meta', 'Alt'].includes(event.key)) return;
+      const binding = recordedShortcut(event);
+      if (!binding) return status(t.badShortcut, true);
+      values[field] = binding.name;
+      update();
+    };
+  }
+  update();
+}
+
 function recent(rows) {
   reset(t.title, t.recent);
+  keyboard.hidden = false;
   for (const row of rows)
     row.duplicate = rows.some(
       (other) =>
@@ -410,13 +557,17 @@ async function questions(row) {
 }
 async function start() {
   reset(t.title, '');
+  const token = generation;
+  keyboard.hidden = mode !== 'recent';
   status(t.loading);
   try {
     const { targets } = await request('list');
+    if (token !== generation) return;
     if (mode === 'recent') recent(targets);
     else if (mode === 'answer') await questions(targets[0]);
     else write(targets[0]);
   } catch (e) {
+    if (token !== generation) return;
     showError(e);
     actions.append(button(t.retry, start));
   }

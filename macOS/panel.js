@@ -216,24 +216,29 @@ function label(parent, size, weight, rgb, right) {
 function send(value) {
   output.writeData($(JSON.stringify(value) + '\n').dataUsingEncoding($.NSUTF8StringEncoding));
 }
-function setShortcut(value) {
-  if (value === shortcut) return;
-  if (registration) $.UnregisterEventHotKey(registration[0]);
-  shortcut = value;
-  registration = undefined;
-  if (!value) return;
+function registerShortcut(value) {
   const ref = Ref();
-  const modifiers = $.optionKey | (value === 'shiftOption' ? $.shiftKey : 0);
+  const modifiers =
+    (value.altKey ? $.optionKey : 0) |
+    (value.shiftKey ? $.shiftKey : 0) |
+    (value.ctrlKey ? $.controlKey : 0) |
+    (value.metaKey ? $.cmdKey : 0);
   const code = $.RegisterEventHotKey(
-    49,
+    value.keyCode,
     modifiers,
     { signature: 0x4f74746f, id: 1 },
     $.GetApplicationEventTarget(),
-    0,
+    $.kEventHotKeyExclusive,
     ref,
   );
-  if (code === 0) registration = ref;
-  send({ shortcutReady: code === 0 });
+  return code === 0 ? ref : undefined;
+}
+function setShortcut(value) {
+  if (value?.name === shortcut) return;
+  if (registration) $.UnregisterEventHotKey(registration[0]);
+  shortcut = value?.name;
+  registration = value && registerShortcut(value);
+  send({ shortcutReady: !!registration, shortcutName: shortcut });
 }
 let data,
   expanded = false,
@@ -640,7 +645,13 @@ function read() {
     let snapshot;
     for (const line of lines) {
       const message = JSON.parse(line);
-      if (message.icon) {
+      if (message.checkShortcut) {
+        const binding = message.checkShortcut;
+        const test = registerShortcut(binding);
+        if (test) $.UnregisterEventHotKey(test[0]);
+        if (test && !registration && shortcut === binding.name) shortcut = undefined;
+        send({ checked: binding.name, available: !!test });
+      } else if (message.icon) {
         const bytes = $.NSData.alloc.initWithBase64EncodedStringOptions(message.image, 0);
         const image = $.NSImage.alloc.initWithData(bytes);
         if (!image.isNil()) agentImages.set(message.icon, image);

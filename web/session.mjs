@@ -1,17 +1,52 @@
 // CH's Web shell has its own read markers, including for non-Codex harnesses.
 export function activate(api) {
+  let binding, configured;
+  function bind(values) {
+    const value = values.localShortcut ?? 'Ctrl+Shift+Space';
+    if (configured === value) return;
+    configured = value;
+    binding = undefined;
+    if (value === 'Ctrl+Shift+Space') {
+      binding = { code: 'Space', ctrlKey: true, shiftKey: true, metaKey: false, altKey: false };
+      return;
+    }
+    api.backend
+      .invoke('binding', { value })
+      .then((result) => {
+        if (configured === value) binding = result;
+      })
+      .catch(() => {
+        if (configured === value) configured = undefined;
+      });
+  }
+  const plan = api.storage ? watchPlan(api) : undefined;
+  if (api.storage) {
+    function settings(values) {
+      bind(values);
+      plan.settings(values);
+    }
+    api.track(api.storage.onChange(settings));
+    api.storage
+      .get()
+      .then((values) => {
+        if (configured === undefined) settings(values);
+      })
+      .catch(() => {});
+  } else bind({});
   window.addEventListener(
     'keydown',
     (event) => {
       if (
-        event.code !== 'Space' ||
-        !event.ctrlKey ||
-        !event.shiftKey ||
-        event.metaKey ||
-        event.altKey ||
+        !binding ||
+        event.code !== binding.code ||
         event.isComposing ||
+        event.keyCode === 229 ||
         event.repeat ||
-        event.defaultPrevented
+        event.defaultPrevented ||
+        event.ctrlKey !== binding.ctrlKey ||
+        event.altKey !== binding.altKey ||
+        event.shiftKey !== binding.shiftKey ||
+        event.metaKey !== binding.metaKey
       )
         return;
       event.preventDefault();
@@ -23,7 +58,6 @@ export function activate(api) {
   const initial = current();
   let selected = initial?.id;
   let running = initial?.running;
-  const bindPlan = api.storage ? watchPlan(api) : undefined;
 
   function opened(session) {
     if (
@@ -44,7 +78,7 @@ export function activate(api) {
       // A title update or the end of a turn in the current view isn't a navigation.
       const switched = selected !== session?.id;
       if (switched || running !== session?.running) {
-        bindPlan?.();
+        plan?.bind();
         if (session?.id && !session.isRemote && (session.running || !switched)) {
           // Wake the activity reader. Only host snapshots decide whether to pop up.
           api.backend.invoke('refresh', {}).catch(() => {});
@@ -147,10 +181,5 @@ function watchPlan(api) {
     bind();
   }
   api.track(stop);
-  api.track(api.storage.onChange(settings));
-  api.storage
-    .get()
-    .then(settings)
-    .catch(() => {});
-  return bind;
+  return { bind, settings };
 }

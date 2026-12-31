@@ -62,7 +62,7 @@ export async function readResult(id, turnId, signal) {
 // payload. It exits on EOF even if the extension backend is killed abruptly.
 export function createPanel(ctx, openSession, hover, icons, compose) {
   const sent = new Set();
-  let shortcutReady = false;
+  let activeShortcut, pendingCheck;
   let child,
     ready = false,
     retryAt = 0;
@@ -70,13 +70,29 @@ export function createPanel(ctx, openSession, hover, icons, compose) {
     if (!child) return;
     const current = child;
     child = undefined;
-    shortcutReady = false;
+    activeShortcut = undefined;
+    pendingCheck?.finish(false);
     ready = false;
     hover(false);
     current.stdin.end();
     const force = setTimeout(() => current.kill(), 700);
     force.unref();
     current.once('exit', () => clearTimeout(force));
+  }
+  // Check a new binding in the live AppKit process before persisting it in CH.
+  function checkShortcut(binding) {
+    if (!ready || !child?.stdin.writable || pendingCheck) return false;
+    if (binding.name === activeShortcut) return true;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(false), 1800);
+      function finish(ok) {
+        clearTimeout(timer);
+        pendingCheck = undefined;
+        resolve(ok);
+      }
+      pendingCheck = { name: binding.name, finish };
+      child.stdin.write(JSON.stringify({ checkShortcut: binding }) + '\n');
+    });
   }
   function update(payload) {
     if (!child || !child.stdin.writable) return;
@@ -130,8 +146,20 @@ export function createPanel(ctx, openSession, hover, icons, compose) {
         buffer = lines.pop();
         for (const line of lines) {
           try {
-            const { shown, open, hovering, write, shortcutReady: registered } = JSON.parse(line);
-            if (typeof registered === 'boolean') shortcutReady = registered;
+            const {
+              shown,
+              open,
+              hovering,
+              write,
+              shortcutReady: registered,
+              shortcutName,
+              checked,
+              available,
+            } = JSON.parse(line);
+            if (checked && pendingCheck?.name === checked) pendingCheck.finish(available === true);
+            if (typeof registered === 'boolean') {
+              activeShortcut = registered ? shortcutName : undefined;
+            }
             if (typeof hovering === 'boolean') hover(hovering);
             if (shown) {
               clearTimeout(timeout);
@@ -152,8 +180,9 @@ export function createPanel(ctx, openSession, hover, icons, compose) {
     show,
     stop,
     update,
+    checkShortcut,
     get shortcutReady() {
-      return !!child && shortcutReady;
+      return !!child && !!activeShortcut;
     },
     get ready() {
       return ready;

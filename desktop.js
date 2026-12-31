@@ -1,18 +1,48 @@
 // The Desktop renderer exposes local sidebar rows independently of the CH Web shell.
 define({
   activate(api) {
+    let binding, configured;
+    function bind(values) {
+      const value = values.localShortcut ?? 'Ctrl+Shift+Space';
+      if (configured === value) return;
+      configured = value;
+      binding = undefined;
+      if (value === 'Ctrl+Shift+Space') {
+        binding = { code: 'Space', ctrlKey: true, shiftKey: true, metaKey: false, altKey: false };
+        return;
+      }
+      api.backend
+        .invoke('binding', { value })
+        .then((result) => {
+          if (configured === value) binding = result;
+        })
+        .catch(() => {
+          if (configured === value) configured = undefined;
+        });
+    }
+    if (api.storage) {
+      api.track(api.storage.onChange(bind));
+      api.storage
+        .get()
+        .then((values) => {
+          if (configured === undefined) bind(values);
+        })
+        .catch(() => {});
+    } else bind({});
     window.addEventListener(
       'keydown',
       (event) => {
         if (
-          event.code !== 'Space' ||
-          !event.ctrlKey ||
-          !event.shiftKey ||
-          event.metaKey ||
-          event.altKey ||
+          !binding ||
+          event.code !== binding.code ||
           event.isComposing ||
+          event.keyCode === 229 ||
           event.repeat ||
-          event.defaultPrevented
+          event.defaultPrevented ||
+          event.ctrlKey !== binding.ctrlKey ||
+          event.altKey !== binding.altKey ||
+          event.shiftKey !== binding.shiftKey ||
+          event.metaKey !== binding.metaKey
         )
           return;
         event.preventDefault();

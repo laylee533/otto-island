@@ -21,6 +21,16 @@ Session Island is now **Otto Island**. Search for Otto Island in the CodexHost p
 - **Answer questions.** Input requests open the island. Click “Answer” to choose an option, select several or type a response. Submit a group of questions together. Multiple selection depends on the flag supplied by CH. If an agent offers several choices but the island only allows one, use “Open in CH”. The extension checks that the request is still pending before submission.
 - **Review approvals.** Click the approval button to open the original thread in CH, review the action and decide there. Fields marked as secret also stay in CH.
 
+## Customize quick message shortcuts
+
+Click the pencil, then choose **Quick message → Shortcuts**. Click a binding, press the new combination and choose Save. Escape cancels recording. Disable either shortcut independently or choose Restore defaults and save.
+
+<p align="center"><img src="assets/shortcuts-en.png" width="408" alt="Record separate shortcuts for macOS and for the CH window"></p>
+
+- **macOS global** works with top-edge docking and defaults to Option Space. The recorder checks availability before saving. If macOS reports a conflict, the previous shortcut stays active.
+- **Inside CH** defaults to Ctrl Shift Space and works on Windows too. Choose a different combination for each shortcut.
+- **Manual entry** is available in the CH plugin settings. Enter a combination such as `Cmd+Shift+K` or `Ctrl+Alt+I`, or enter `off` to disable it. Combine at least one of Ctrl, Alt (Option) or Cmd (Win) with a letter, digit, Space, arrow key or F1–F20. Shift is optional. Letters use physical key positions.
+
 ## From the first message to the final reply
 
 <p align="center"><img src="assets/native-en-popup.png" width="432" alt="One session card showing the current step, 3/5 progress and the last edited file"></p>
@@ -82,7 +92,8 @@ Requires the CodexHost desktop shell with managed extension windows and the acti
 | Option | Default | Behavior |
 | --- | --- | --- |
 | Pop up on start, input request, completion or failure | On | Hover still works when off. Open the editor when ready |
-| Quick message shortcut (macOS top edge) | Option Space | Choose Option Shift Space or Off. On Windows, use Ctrl Shift Space inside CH |
+| Quick message shortcut (macOS top edge) | Option Space | Record or disable in Quick message → Shortcuts |
+| Quick message shortcut in CH | Ctrl Shift Space | Works inside CH. Record or disable independently |
 | Mini mode after 15 seconds without updates | Off | Shrinks when all sessions are running. Hover or an update restores the panel |
 | Dock to the top edge on macOS and Windows | On | Uses a native panel on macOS and a compact CH window on Windows |
 | Play short alerts | On | Plays a macOS sound or a Web Audio chime for new host notifications |

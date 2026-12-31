@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "ch-progress-island",
   "name": { "en": "Otto Island", "zh-CN": "Otto Island" },
-  "version": "1.6.0",
+  "version": "1.6.1",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/otto-island",
   "description": {
@@ -10,8 +10,8 @@
     "zh-CN": "在屏幕顶部查看本机会话进度，直接发消息、回答问题，一键回到 CH 处理审批。"
   },
   "details": {
-    "en": "Dock on macOS or Windows. See agent icons, local progress and plan steps. Reply on a card or search recent threads with Ctrl + Shift + Space in CH. Use Option + Space with the macOS top-edge panel. The CH CLI queues messages when busy by default. Choose Steer now to adjust a running task. Approvals open in CH.",
-    "zh-CN": "macOS 和 Windows 支持贴顶显示，查看 Agent 图标、进度和计划步骤。点击卡片上的回复按钮或在 CH 内按 Ctrl + Shift + 空格搜索最近会话。macOS 贴顶模式还可用 ⌥ 空格。通过 CH 命令行发送，默认忙时排队，可选择立即调整。权限审批回到 CH 处理。"
+    "en": "Dock on macOS or Windows. See agent icons, local progress and plan steps. Reply on a card or use the pencil to search recent threads. Record your own shortcuts in Quick message for CH and the macOS top-edge panel. The CH CLI queues messages when busy by default. Choose Steer now to adjust a running task. Approvals open in CH.",
+    "zh-CN": "macOS 和 Windows 支持贴顶显示，查看 Agent 图标、进度和计划步骤。点击卡片回复或点铅笔搜索最近会话。在快速消息里点「快捷键」，可分别录制 CH 内和 macOS 全局快捷键。通过 CH 命令行发送，默认忙时排队，可选择立即调整。权限审批回到 CH 处理。"
   },
   "categories": ["workflow", "interface"],
   "icon": "assets/icon.png",
@@ -25,15 +25,17 @@
     },
     {
       "key": "shortcut",
-      "type": "select",
-      "default": "option",
+      "type": "string",
+      "default": "Option+Space",
       "label": { "en": "Quick message shortcut (macOS top edge)", "zh-CN": "快速消息全局快捷键（macOS 贴顶）" },
-      "description": { "en": "Keeps the native panel ready while idle. In CH, use Ctrl + Shift + Space.", "zh-CN": "开启后原生面板空闲时保持待命。CH 窗口内也可按 Ctrl + Shift + Space。" },
-      "options": [
-        { "value": "option", "label": { "en": "Option + Space", "zh-CN": "⌥ 空格" } },
-        { "value": "shiftOption", "label": { "en": "Option + Shift + Space", "zh-CN": "⌥ ⇧ 空格" } },
-        { "value": "off", "label": { "en": "Off", "zh-CN": "关闭" } }
-      ]
+      "description": { "en": "Select Shortcuts in Quick message to record, or type e.g. Cmd+Shift+K. Enter off to disable.", "zh-CN": "在快速消息里点「快捷键」录制，或填入 Cmd+Shift+K 等组合。填 off 关闭。" }
+    },
+    {
+      "key": "localShortcut",
+      "type": "string",
+      "default": "Ctrl+Shift+Space",
+      "label": { "en": "Quick message shortcut in CH", "zh-CN": "快速消息快捷键（CH 窗口内）" },
+      "description": { "en": "Use Ctrl, Alt or Cmd with a key, optionally adding Shift. Enter off to disable.", "zh-CN": "用 Ctrl、Alt 或 Cmd 搭配主键，可加 Shift。例如 Ctrl+Alt+K，填 off 关闭。" }
     },
     {
       "key": "mini",

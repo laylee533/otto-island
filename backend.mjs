@@ -9,6 +9,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { html, editorHtml } from './island.mjs';
 import { follow } from './progress.mjs';
+import { defaults, globalShortcut, parseShortcut } from './shortcuts.mjs';
 
 const ACTIVE_MS = 1200;
 const IDLE_MS = 3000;
@@ -26,6 +27,7 @@ export async function activate(ctx) {
     ['compose', ['text/html', editorHtml]],
     ['editor.css', ['text/css', readFileSync(join(ctx.extensionDir, 'editor.css'))]],
     ['editor.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'editor.mjs'))]],
+    ['shortcuts.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'shortcuts.mjs'))]],
     ['panel.css', ['text/css', readFileSync(join(ctx.extensionDir, 'panel.css'))]],
     ['strings.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'strings.mjs'))]],
     ['panel.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'panel.mjs'))]],
@@ -70,10 +72,52 @@ export async function activate(ctx) {
   }
   const dockWindows = () => process.platform === 'win32' && settings.topEdge !== false;
   const useNative = () => process.platform === 'darwin' && settings.topEdge !== false;
-  const shortcut = () =>
-    useNative() && ['option', 'shiftOption'].includes(settings.shortcut)
-      ? settings.shortcut
-      : undefined;
+  let shortcut;
+  function applySettings(values) {
+    settings = values;
+    shortcut = useNative() ? parseShortcut(globalShortcut(values.shortcut)) : undefined;
+  }
+
+  function shortcuts(values) {
+    return {
+      localShortcut: values.localShortcut ?? defaults.localShortcut,
+      ...(useNative() && native.ready
+        ? { shortcut: globalShortcut(values.shortcut ?? defaults.shortcut) }
+        : {}),
+    };
+  }
+
+  async function saveShortcuts({ previous, values }) {
+    const current = await ctx.readSettings();
+    if (
+      !previous ||
+      !values ||
+      Object.hasOwn(previous, 'shortcut') !== Object.hasOwn(shortcuts(current), 'shortcut')
+    )
+      return { error: 'changed' };
+    const patch = {};
+    for (const [field, old] of Object.entries(shortcuts(current))) {
+      if (previous?.[field] !== old) return { error: 'changed' };
+      const binding = parseShortcut(values?.[field]);
+      if (binding === undefined) return { error: 'badShortcut' };
+      if (field === 'shortcut' && binding && !(await native.checkShortcut(binding)))
+        return { error: 'taken' };
+      patch[field] = binding?.name ?? 'off';
+    }
+    if (patch.shortcut && patch.shortcut !== 'off' && patch.shortcut === patch.localShortcut)
+      return { error: 'duplicate' };
+    const latest = await ctx.readSettings();
+    if (
+      latest.topEdge !== current.topEdge ||
+      Object.keys(patch).some((field) => current[field] !== latest[field])
+    )
+      return { error: 'changed' };
+    const saved = await ctx.writeSettings({ ...latest, ...patch });
+    if (patch.shortcut && shortcut?.name === patch.shortcut && !native.shortcutReady)
+      native.update(payload);
+    wake();
+    return { values: shortcuts(saved) };
+  }
   const abort = new AbortController();
   let reading = 0;
 
@@ -132,9 +176,17 @@ export async function activate(ctx) {
         if (editor === session) closeEditor();
         return;
       }
-      if (write) {
+      if (write || action === 'saveShortcuts') {
         session.writing = true;
         acquired = true;
+      }
+      if (!session.id && action === 'shortcuts') {
+        const values = shortcuts(await ctx.readSettings());
+        return res.end(JSON.stringify({ values, ready: native.shortcutReady }));
+      }
+      if (!session.id && action === 'saveShortcuts') {
+        const result = await saveShortcuts(params);
+        return res.end(JSON.stringify(result));
       }
       const result = await session.request(action, params);
       if (result.targets && !session.id) {
@@ -240,7 +292,7 @@ export async function activate(ctx) {
       sessions,
       editor: editor?.url,
       editorHeight: editor?.height,
-      shortcut: shortcut(),
+      shortcut,
       ...display,
       sound: settings.sound !== false,
       language: settings.language || 'auto',
@@ -504,7 +556,7 @@ export async function activate(ctx) {
     if (closed) return;
     const needed = rows.length > 0 || !!editor;
     if (!needed && hoverSource) setHover(hoverSource, false);
-    const wantsPanel = useNative() && (needed || shortcut());
+    const wantsPanel = useNative() && (needed || shortcut);
     if (!wantsPanel) native.stop();
     if (wantsPanel && (await native.show(payload))) {
       if (visible) await ctx.windows.close();
@@ -527,7 +579,7 @@ export async function activate(ctx) {
       const now = Date.now();
       if (forceSettings || now >= nextSettings) {
         const wasDocked = dockWindows();
-        settings = await ctx.readSettings();
+        applySettings(await ctx.readSettings());
         if (dockWindows() && (!nextSettings || !wasDocked)) place = true;
         nextSettings = now + 5000;
       }
@@ -561,6 +613,7 @@ export async function activate(ctx) {
   }
   ctx.handle('refresh', wake);
   ctx.handle('compose', () => compose());
+  ctx.handle('binding', (params) => parseShortcut(params?.value ?? defaults.localShortcut) ?? null);
   ctx.handle('opened', (params) => {
     const id = params?.threadId;
     if (typeof id !== 'string' || !id || id.length > 1024 || closed) return false;
@@ -611,7 +664,7 @@ export async function activate(ctx) {
     visible,
     nativePanel: native.ready,
     composing: !!editor,
-    shortcutReady: !!shortcut() && native.shortcutReady,
+    shortcutReady: !!shortcut && native.shortcutReady,
     sessions: rows.map((row) => ({
       state: row.state,
       hasAgentIcon: !!icons.get(row.harness?.id),
