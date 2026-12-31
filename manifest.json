@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "ch-progress-island",
   "name": { "en": "Otto Island", "zh-CN": "Otto Island" },
-  "version": "1.6.2",
+  "version": "1.6.3",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/otto-island",
   "description": {
