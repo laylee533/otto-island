@@ -24,7 +24,7 @@ export async function hostCommand(args, signal, input, timeout = 12000) {
   const env = { ...process.env };
   // A desktop launch can inherit shell context. New chats belong to the local
   // client, never to a thread that happened to launch the shell.
-  if (args[0] === 'delegate') {
+  if (args[0] === 'delegate' || args[0] === 'harness') {
     for (const name of Object.keys(env)) {
       if (
         /(^|_)CODEXHOST_(THREAD_ID|RUNTIME_TOKEN|RUNTIME_ENDPOINT)$/.test(name) ||

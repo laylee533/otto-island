@@ -26,7 +26,22 @@ const t = zh
       save: '保存',
       saved: '快捷键已保存',
       workspace: '无法创建工作目录，请检查 CH 的无项目目录设置。',
-      agentMissing: '此 Agent 暂不可用，请先在 CH 中更换 Agent。',
+      agentMissing: 'Agent 暂不可用，请切换或重试。',
+      model: '模型',
+      thinking: '思考强度',
+      automatic: '默认',
+      loadFailed: '读取失败，请重试。',
+      levels: {
+        off: '关闭',
+        none: '无',
+        minimal: '最低',
+        low: '低',
+        medium: '中',
+        high: '高',
+        xhigh: '极高',
+        max: '最高',
+        ultra: '超高',
+      },
       created: '已创建新会话',
       createdInBackground: '已创建，请在 CH 查看新会话。',
       workspaceLabel: '独立工作目录',
@@ -81,7 +96,11 @@ const t = zh
       save: 'Save',
       saved: 'Shortcuts saved',
       workspace: 'Check the projectless workspace folder in CH.',
-      agentMissing: 'Agent unavailable. Choose another agent in CH.',
+      agentMissing: 'Agent unavailable. Switch or retry.',
+      model: 'Model',
+      thinking: 'Thinking',
+      automatic: 'Default',
+      loadFailed: 'Could not load options. Try again.',
       created: 'Session started',
       createdInBackground: 'Session created. Open CH to view it.',
       workspaceLabel: 'Separate workspace',
@@ -240,7 +259,7 @@ window.onkeydown = (event) => {
   }
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && submit) {
     event.preventDefault();
-    if (!event.repeat) submit.click();
+    if (!event.repeat && !actions.querySelector('[aria-expanded="true"]')) submit.click();
   }
 };
 function showError(e, write = false) {
@@ -291,7 +310,8 @@ function context(row) {
   return [row.project !== row.title && row.project, row.harness].filter(Boolean).join(' · ');
 }
 function icon(row) {
-  const host = el('span', Array.from(row.harness || '↗')[0].toUpperCase(), 'icon');
+  const host = el('span', Array.from(row.label || '↗')[0].toUpperCase(), 'icon');
+  host.setAttribute('aria-hidden', 'true');
   if (row.icon) {
     const image = new Image();
     image.alt = '';
@@ -411,39 +431,64 @@ async function shortcuts() {
   update();
 }
 
-function deliveryMenu() {
-  const group = el('div', undefined, 'delivery');
+function choiceMenu(kind, label, selected, options, change) {
+  const group = el('div', undefined, 'choice ' + kind);
   const menu = el('div', undefined, 'options');
-  menu.id = 'delivery-options';
+  menu.id = kind + '-options';
   menu.hidden = true;
   menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', t.delivery);
-  const trigger = button(t.queue, () => toggle(menu.hidden));
-  trigger.value = 'mailbox';
+  menu.setAttribute('aria-label', label);
+  const trigger = button('', () => toggle(menu.hidden));
   trigger.setAttribute('aria-haspopup', 'menu');
   trigger.setAttribute('aria-controls', menu.id);
   trigger.setAttribute('aria-expanded', 'false');
-  function toggle(open) {
+  function caption(node, item) {
+    node.replaceChildren();
+    if (kind === 'agent') node.append(icon(item));
+    if (node === trigger && (kind === 'model' || kind === 'thinking'))
+      node.append(el('span', label, 'field'));
+    const text = el('strong', item.label);
+    node.append(text);
+    node.title = item.label;
+  }
+  function select(item) {
+    caption(trigger, item);
+    trigger.value = item.id ?? '';
+    trigger.setAttribute('aria-label', label + ' · ' + item.label);
+  }
+  select(selected);
+  let revision = 0;
+  async function toggle(open) {
+    const version = ++revision;
     menu.hidden = !open;
     trigger.setAttribute('aria-expanded', String(open));
-    if (open) menu.querySelector('[aria-checked="true"]').focus();
-  }
-  for (const [value, caption] of [
-    ['mailbox', t.queue],
-    ['steer', t.steer],
-  ]) {
-    const item = button(caption, () => {
-      trigger.value = value;
-      trigger.textContent = caption;
-      for (const option of menu.children) option.setAttribute('aria-checked', String(option === item));
-      status(value === 'steer' ? t.warn : t.hint);
-      toggle(false);
-      trigger.focus();
-    });
-    item.setAttribute('role', 'menuitemradio');
-    item.setAttribute('aria-checked', String(value === trigger.value));
-    item.tabIndex = -1;
-    menu.append(item);
+    if (!open) return;
+    trigger.focus();
+    menu.textContent = t.loading;
+    try {
+      const items = typeof options === 'function' ? await options() : options;
+      if (version !== revision || !group.isConnected) return;
+      menu.replaceChildren();
+      for (const item of items) {
+        const entry = button('', () => {
+          toggle(false);
+          select(item);
+          trigger.focus();
+          change(item);
+        });
+        caption(entry, item);
+        entry.setAttribute('aria-label', item.label);
+        entry.setAttribute('role', 'menuitemradio');
+        entry.setAttribute('aria-checked', String((item.id ?? '') === trigger.value));
+        entry.tabIndex = -1;
+        menu.append(entry);
+      }
+      const current = menu.querySelector('[aria-checked="true"]') ?? menu.firstElementChild;
+      current?.focus({ preventScroll: true });
+      if (current) menu.scrollTop = Math.max(0, current.offsetTop - current.offsetHeight * 2 - 5);
+    } catch {
+      if (version === revision) menu.textContent = t.loadFailed;
+    }
   }
   group.onkeydown = (event) => {
     if (event.key === 'Escape' && !menu.hidden) {
@@ -454,11 +499,10 @@ function deliveryMenu() {
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (menu.hidden) toggle(true);
-      else
-        (event.target === menu.firstElementChild
-          ? menu.lastElementChild
-          : menu.firstElementChild
-        ).focus();
+      else if (event.target === trigger) menu.firstElementChild?.focus();
+      else if (event.key === 'ArrowDown')
+        (event.target.nextElementSibling ?? menu.firstElementChild)?.focus();
+      else (event.target.previousElementSibling ?? menu.lastElementChild)?.focus();
     }
   };
   group.addEventListener('focusout', (event) => {
@@ -467,8 +511,109 @@ function deliveryMenu() {
   // WebKit does not focus a button on pointer down. Keep the menu open through click.
   group.onmousedown = (event) => event.preventDefault();
   group.append(trigger, menu);
+  if (Array.isArray(options) && options.length === 0) trigger.disabled = true;
+  return group;
+}
+
+function deliveryMenu() {
+  const choices = [
+    { id: 'mailbox', label: t.queue },
+    { id: 'steer', label: t.steer },
+  ];
+  const group = choiceMenu('delivery', t.delivery, choices[0], choices, (item) =>
+    status(item.id === 'steer' ? t.warn : t.hint),
+  );
   actions.append(group);
-  return trigger;
+  return group.firstElementChild;
+}
+
+let selectedAgent, availableAgents;
+const selections = new Map();
+async function agentOptions() {
+  availableAgents ??= request('agents')
+    .then((result) => result.agents)
+    .catch((error) => {
+      availableAgents = undefined;
+      throw error;
+    });
+  return availableAgents;
+}
+
+function configureSession(row, text) {
+  const token = generation;
+  selectedAgent ??= { id: row.harnessId, label: row.harness, icon: row.icon };
+  const settings = el('div', undefined, 'configuration');
+  const agent = choiceMenu('agent', 'Agent', selectedAgent, agentOptions, load);
+  actions.append(settings, agent);
+  let selection;
+  function render() {
+    const { catalog, model } = selection;
+    const models = catalog.selectModel ? catalog.models : [];
+    const choices = (model?.thinking ?? [])
+      .map((id) => catalog.thinkingOptions.find((item) => item.id === id))
+      .filter(Boolean);
+    const fallback = { label: t.automatic };
+    const modelMenu = choiceMenu('model', t.model, model ?? fallback, models, (item) => {
+      selection.model = item;
+      render();
+      settings.querySelector('.model > button').focus();
+    });
+    settings.replaceChildren(modelMenu);
+    if (choices.length) {
+      const current =
+        choices.find((item) => item.id === selection.thinking) ??
+        choices.find((item) => item.id === catalog.defaultThinking);
+      selection.thinking = current?.id;
+      const labels = choices.map((item) => ({
+        id: item.id,
+        label: zh && Object.hasOwn(t.levels, item.id) ? t.levels[item.id] : item.label,
+      }));
+      const active = labels.find((item) => item.id === selection.thinking);
+      settings.append(
+        choiceMenu('thinking', t.thinking, active ?? fallback, labels, (item) => {
+          selection.thinking = item.id;
+        }),
+      );
+    } else selection.thinking = undefined;
+  }
+  let revision = 0;
+  async function load(item) {
+    const version = ++revision;
+    selectedAgent = item;
+    selection = undefined;
+    submit.disabled = true;
+    settings.replaceChildren(el('span', t.loading));
+    try {
+      if (!selections.has(item.id)) {
+        const catalog = await request('catalog', { harnessId: item.id });
+        if (version !== revision || token !== generation) return;
+        const model = catalog.models.find((option) => option.id === catalog.model);
+        selections.set(item.id, { catalog, model, thinking: catalog.thinking });
+      }
+      selection = selections.get(item.id);
+      render();
+      submit.disabled = !dirty;
+    } catch (error) {
+      if (version !== revision || token !== generation) return;
+      settings.replaceChildren(
+        el('span', error.message === 'agentMissing' ? t.agentMissing : t.loadFailed),
+        button(t.retry, () => load(item)),
+      );
+    }
+  }
+  commit(
+    t.send,
+    'create',
+    () =>
+      selection && {
+        text: text.value,
+        harnessId: selectedAgent.id,
+        model: selection.catalog.selectModel ? selection.model?.id : undefined,
+        thinking: selection.thinking,
+      },
+  );
+  load(selectedAgent);
+  return () => !!selection;
 }
 
 function write(row) {
@@ -478,11 +623,9 @@ function write(row) {
   text.placeholder = creating ? t.firstMessage : t.placeholder;
   text.value = draft;
   content.append(text);
+  let ready = () => true;
   if (creating) {
-    const agent = el('span', undefined, 'agent');
-    agent.append(icon(row), el('strong', row.harness));
-    actions.append(agent);
-    commit(t.send, 'create', () => ({ text: text.value }));
+    ready = configureSession(row, text);
   } else {
     const delivery = deliveryMenu();
     commit(t.send, 'send', () => ({ id: row.id, mode: delivery.value, text: text.value }));
@@ -490,7 +633,7 @@ function write(row) {
   text.oninput = () => {
     draft = text.value;
     dirty = !!draft.trim();
-    submit.disabled = !dirty;
+    submit.disabled = !dirty || !ready();
   };
   text.oninput();
   status(t.hint);

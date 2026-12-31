@@ -159,27 +159,106 @@ function validateMessage(text) {
   if (!nonempty(text) || Buffer.byteLength(text) > 262144) problem('invalid');
 }
 
-// Bind the selected agent and request ID to this draft, even if CH changes focus.
+const validAgent = (id) => typeof id === 'string' && /^[a-z][a-z0-9._-]{0,127}$/.test(id);
+
+// CH stores tiers separately in preferences but exposes complete CLI IDs on inspect.
+function preferenceId(model) {
+  if (!model?.id) return;
+  if (model.serviceTier === 'priority') return model.id + '~fast';
+  if (model.serviceTier === 'ultrafast') return model.id + '~ultrafast';
+  return model.id;
+}
+
+async function inspectAgent(id, saved, signal) {
+  const result = await hostCommand(['harness', 'inspect', id], signal);
+  const { status, catalog, capabilities } = result.inspection;
+  if (result.harnessId !== id || status !== 'ready') problem('agentMissing');
+  const { selectModel, selectThinkingOption } = capabilities.configuration;
+  const models = [];
+  for (const model of catalog.models) {
+    const activeOnly =
+      catalog.thinkingOptionsScope === 'activeModel' && model.ref.id === catalog.defaultModel?.id;
+    const supported =
+      model.supportedThinkingOptionIds ??
+      (activeOnly ? catalog.thinkingOptions.map((item) => item.id) : []);
+    const thinking = selectThinkingOption ? supported : [];
+    models.push({ id: model.ref.id, label: model.label, thinking });
+    if (model.fastModel)
+      models.push({ id: model.fastModel.id, label: model.label + ' · Fast', thinking });
+  }
+  const preferred = selectModel && preferenceId(saved?.model);
+  const model =
+    models.find((item) => item.id === preferred) ??
+    models.find((item) => item.id === catalog.defaultModel?.id);
+  return {
+    models,
+    selectModel,
+    model: model?.id,
+    thinkingOptions: selectThinkingOption ? catalog.thinkingOptions : [],
+    defaultThinking: catalog.defaultThinkingOptionId,
+    thinking: model?.thinking.includes(saved?.thinkingOptionId) ? saved.thinkingOptionId : undefined,
+  };
+}
+
+function configurationArgs(catalog, { model, thinking }) {
+  if (!catalog) problem('invalid');
+  const selected = catalog.models.find((item) => item.id === model);
+  if (model !== undefined && (!catalog.selectModel || !selected)) problem('invalid');
+  const effective = selected ?? catalog.models.find((item) => item.id === catalog.model);
+  if (thinking !== undefined && !effective?.thinking.includes(thinking)) problem('invalid');
+  const args = [];
+  if (model) args.push('--model=' + model);
+  if (thinking) args.push('--thinking=' + thinking);
+  return args;
+}
+
+// Keep agent discovery and validation local to the open draft.
 function newSession(signal) {
   const requestId = randomUUID();
-  let harnessId,
+  const catalogs = new Map();
+  let preferences,
+    agents,
     cwd,
     submitted = false;
   return async (action, params) => {
     if (signal.aborted) problem('stale');
     if (action === 'new') {
-      if (!harnessId) {
-        const prefs = await hostSettings('harness-preferences-v1.json');
-        const agent = prefs.scopes?.external?.newThread?.lastHarness ?? 'codex';
-        if (typeof agent !== 'string' || !/^[a-z][a-z0-9._-]{0,127}$/.test(agent))
-          problem('unavailable');
-        harnessId = agent;
-      }
+      preferences ??=
+        (await hostSettings('harness-preferences-v1.json')).scopes?.external?.newThread ?? {};
+      const harnessId = preferences.lastHarness ?? 'codex';
+      if (!validAgent(harnessId)) problem('unavailable');
+      agents ??= new Set([harnessId]);
       return { harnessId };
     }
-    if (action !== 'create' || !harnessId || params.id !== undefined) problem('invalid');
-    if (submitted) problem('busy');
+    if (!agents) problem('invalid');
+    if (action === 'agents') {
+      const { harnesses } = await hostCommand(['harness', 'list'], signal);
+      // Put previously configured agents first without probing every adapter.
+      const configured = (id) => id === 'codex' || Object.hasOwn(preferences.byHarness ?? {}, id);
+      const ids = harnesses
+        .filter(validAgent)
+        .sort((a, b) => Number(configured(b)) - Number(configured(a)));
+      for (const id of ids) agents.add(id);
+      return { agents: ids.map((id) => ({ id })) };
+    }
+    const { harnessId } = params;
+    if (!agents.has(harnessId)) problem('invalid');
+    if (action === 'catalog') {
+      if (!catalogs.has(harnessId)) {
+        const pending = inspectAgent(harnessId, preferences.byHarness?.[harnessId], signal).catch(
+          (error) => {
+            catalogs.delete(harnessId);
+            throw error;
+          },
+        );
+        catalogs.set(harnessId, pending);
+      }
+      return catalogs.get(harnessId);
+    }
+    if (action !== 'create' || params.id !== undefined) problem('invalid');
     validateMessage(params.text);
+    const options = configurationArgs(await catalogs.get(harnessId), params);
+    if (submitted) problem('busy');
     submitted = true;
     try {
       cwd ??= await newWorkspace();
@@ -189,6 +268,7 @@ function newSession(signal) {
           'start',
           '--harness',
           harnessId,
+          ...options,
           '--cwd',
           cwd,
           '--task-file',

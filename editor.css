@@ -33,14 +33,12 @@ main {
 }
 header,
 #actions,
-.agent,
 label {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-header > div,
-.agent {
+header > div {
   flex: 1;
   min-width: 0;
 }
@@ -126,7 +124,7 @@ header button {
   color: #e2e6eb;
 }
 #back::before,
-.delivery > button::after {
+.choice > button::after {
   content: '';
   width: 6px;
   height: 6px;
@@ -179,13 +177,6 @@ textarea {
 #content > textarea {
   flex: 1;
   font-size: 14px;
-}
-.agent {
-  gap: 7px;
-  color: var(--grey);
-}
-.agent strong {
-  font-weight: 500;
 }
 .icon {
   flex: none;
@@ -267,10 +258,11 @@ footer:has(#note:empty):has(#actions:empty) {
 #actions > button:last-child {
   margin-left: auto;
 }
-.delivery {
+.choice {
+  min-width: 0;
   position: relative;
 }
-.delivery > button {
+.choice > button {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -279,17 +271,91 @@ footer:has(#note:empty):has(#actions:empty) {
   font-weight: 500;
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.delivery > button::after {
+.choice > button::after {
+  flex: none;
   color: var(--grey);
   transform: rotate(135deg) translate(1px, -1px);
 }
-.delivery > button[aria-expanded='true'] {
+.choice > button[aria-expanded='true'] {
   color: var(--green);
   background: #1c3532;
   box-shadow: inset 0 0 0 1px #4d9c8c;
 }
+.choice strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.choice .field {
+  flex: none;
+  color: var(--grey);
+  font-size: 11.5px;
+}
+#actions:has(.configuration) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.configuration {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  color: var(--grey);
+  font-size: 12px;
+  position: relative;
+}
+.configuration .model {
+  flex: 1;
+  position: static;
+}
+.configuration .thinking {
+  max-width: 46%;
+  flex-shrink: 0;
+}
+.configuration .choice {
+  color: #e6e9ee;
+}
+.configuration .choice > button {
+  width: 100%;
+  gap: 8px;
+  padding: 0 11px;
+}
+.configuration .choice > button::after {
+  margin-left: auto;
+}
+.configuration .choice > button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.configuration .choice > button:disabled::after {
+  display: none;
+}
+.configuration .choice > button:disabled:hover {
+  background: #24272e;
+}
+.configuration > button {
+  margin-left: auto;
+  flex: none;
+}
+.agent > button {
+  gap: 8px;
+  padding: 0 10px 0 6px;
+  max-width: 100%;
+  background: none;
+  box-shadow: none;
+}
+.agent > button:hover {
+  background: #24272e;
+}
 .options {
   position: absolute;
+  z-index: 2;
+  max-height: min(212px, calc(100vh - 134px));
+  max-width: calc(100vw - 28px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #50565e transparent;
   bottom: calc(100% + 7px);
   left: 0;
   min-width: 150px;
@@ -308,6 +374,49 @@ footer:has(#note:empty):has(#actions:empty) {
   justify-content: space-between;
   padding: 9px 10px;
   border-radius: 7px;
+}
+.options strong {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.options button:focus-visible {
+  background: #343941;
+}
+.options button::after {
+  flex: none;
+}
+.agent .options button {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 5px 10px;
+}
+.agent .options {
+  max-height: 197px;
+}
+.agent .options button::after {
+  margin-left: auto;
+}
+.model .options {
+  width: 100%;
+  max-height: 222px;
+}
+.model .options button {
+  line-height: 17px;
+}
+.model > button strong {
+  white-space: normal;
+  text-align: left;
+  font-size: 12px;
+  line-height: 14px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.thinking .options {
+  left: auto;
+  right: 0;
 }
 .options [aria-checked='true'] {
   color: var(--green);

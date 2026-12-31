@@ -3,7 +3,7 @@
 <p align="center">Follow live CodexHost sessions at the top of your screen. Use a custom shortcut to start a session, reply to a task or answer a question from the island.</p>
 <p align="center"><a href="README.md">简体中文</a> · <b>English</b> · <a href="https://github.com/laylee533/otto-island/releases/latest/download/ch-progress-island.zip">Download ZIP</a> · <a href="https://github.com/laylee533/otto-island/releases">Releases</a></p>
 
-<p align="center"><img src="assets/overview-en.png" width="928" alt="Live progress across three agents alongside a new session draft"></p>
+<p align="center"><img src="assets/overview-en.png" width="928" alt="Live progress across three agents alongside the agent, model and thinking controls"></p>
 
 One agent is timing a database query. Another needs to know who should receive the weekly report. Hover at the top of the screen to see both. Click **Answer** to pick the recipients, **↩** to add a request to the search task or the card itself to open the full thread in CH.
 
@@ -13,7 +13,8 @@ Search for **Otto Island** under **CodexHost Desktop → Plugins**. Top-edge doc
 
 <p align="center"><img src="assets/conversation-en.png" width="928" alt="Adding a two-line follow-up to order search and selecting recipients for a weekly report"></p>
 
-- **Start a session.** Click **＋ New session** below the cards or press your shortcut to open a blank composer. The agent at the lower left comes from your last new session in CH and defaults to Codex. Sending the first message starts a task in its own folder and opens the new session in CH. You can go back before sending. Editing shortcuts also preserves the draft.
+- **Start a session.** Click **＋ New session** below the cards or press your shortcut to open a blank composer. Sending the first message starts a task in its own folder and opens the new session in CH. You can go back before sending. Editing shortcuts also preserves the draft.
+- **Choose an agent, model and thinking level.** Click the agent at the lower left, then use the controls above it. New drafts use your CH preferences, starting with Codex on first use. Each model lists its supported thinking levels. Fixed models show their name, and available Fast variants have their own entries. Switching agents preserves your text and each agent’s selections for the current draft.
 - **Reply to a task.** Click ↩ on a running or completed card. Press Enter for a new line. Send with ⌘ + Enter or Ctrl + Enter. The editor keeps the same recipient even if another session raises an alert. Click Back or press Escape to return to the previous list at the same scroll position. The editor asks before discarding a draft.
 - **Choose when to deliver a reply.** Click “Queue if busy” below the message to change delivery. Escape dismisses the menu. The default sends immediately when free. Otherwise CH holds the message until the current task and queued follow-ups finish. “Steer now” adjusts the running task. Some agents stop the current task and restart with the new message. If delivery is uncertain, check CH before resending.
 - **Answer questions.** Input requests open the island. Click “Answer” to choose an option, select several or type a response. Submit a group of questions together. Multiple selection depends on the flag supplied by CH. If an agent offers several choices but the island only allows one, use “Open in CH”. The extension checks that the request is still pending before submission.
@@ -25,7 +26,7 @@ Choose **＋ New session** below the session list, then click **Shortcuts** at t
 
 | Open New session | Record a shortcut |
 | --- | --- |
-| <img src="assets/new-session-en.png" width="408" alt="Write the first message and open Shortcuts at the top right"> | <img src="assets/shortcuts-en.png" width="408" alt="Record separate shortcuts for macOS and the CH window"> |
+| <img src="assets/new-session-en.png" width="408" alt="Choose a model and thinking level or open Shortcuts at the top right"> | <img src="assets/shortcuts-en.png" width="408" alt="Record separate shortcuts for macOS and the CH window"> |
 
 - **macOS global** works with top-edge docking and defaults to Option Space. The recorder checks availability before saving. If macOS reports a conflict, the previous shortcut stays active.
 - **Inside CH** defaults to Ctrl Shift Space and works on Windows too. Choose a different combination for each shortcut.
@@ -143,7 +144,7 @@ When a session completes, the extension uses the reply in the local turn record 
 
 On macOS, the system `/usr/bin/osascript` runs the bundled `macOS/panel.js`. Display data and click events travel over standard input and output. With the global shortcut enabled, the panel stays hidden while idle. With it off, the panel exits once there are no sessions, results or editors to display. The standard window receives updates over 127.0.0.1 using an ephemeral port and a random per-activation path. Previews are processed locally. CH stores the settings and standard window position.
 
-New sessions use the local agent preference and projectless workspace root from CH. On send, the extension creates a separate folder under that root, by default at `~/Documents/Codex/YYYY-MM-DD/new-chat-…`. It submits the first message through `codexhost delegate start` as the local client with a unique request ID per draft. The CH CLI determines the model and reasoning settings. The island opens the returned session ID in CH. If navigation fails, the session is still available in CH.
+New sessions use the local agent preference and projectless workspace root from CH. On send, the extension creates a separate folder under that root, by default at `~/Documents/Codex/YYYY-MM-DD/new-chat-…`. It submits the first message through `codexhost delegate start` as the local client with a unique request ID per draft. Opening the agent menu runs `codexhost harness list`. The extension queries the selected agent with `codexhost harness inspect`, reuses the catalog for the current draft and passes the selected IDs to CH on send. If an agent is missing or unavailable, switch agents or retry. The island opens the returned session ID in CH. If navigation fails, the session is still available in CH.
 
 Replies and answers use the local CodexHost CLI. The extension checks for pending questions every five seconds while the answer form is open. Messages go through standard input. The CH CLI requires a file for structured answers, so the plugin writes a private file in a dedicated temporary directory and removes it when the command ends. Submissions are bound to thread IDs and answers also require a matching interaction ID. Tests used the CH CLI with an isolated runtime. macOS shortcut registration and synthetic events were verified. Physical keystrokes and OS-level keyboard focus remain unverified because the test machine was locked.
 

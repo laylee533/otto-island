@@ -220,6 +220,15 @@ export async function activate(ctx) {
         return res.end(JSON.stringify(result));
       }
       const result = await session.request(action, params);
+      if (result.agents) {
+        // Keep descriptor lookups below CH's concurrent metadata limit.
+        for (const item of result.agents) {
+          if (editor !== session) break;
+          const agent = await icons.describe(item.id);
+          item.label = agent.name;
+          item.icon = agent.icon;
+        }
+      }
       if (result.harnessId) {
         const agent = await icons.describe(result.harnessId);
         result.harness = agent.name;
