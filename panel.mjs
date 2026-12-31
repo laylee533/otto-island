@@ -14,6 +14,39 @@ let expanded = false,
   hovering = false;
 let lastAlert = 0;
 const cards = new Map();
+let editorUrl;
+function compose(path) {
+  fetch(path, { method: 'POST' })
+    .then((response) => {
+      if (!response.ok) get('error').hidden = false;
+    })
+    .catch(() => (get('error').hidden = false));
+}
+get('compose').onclick = () => compose('compose');
+function edit(url, height) {
+  if (editorUrl === url) return;
+  editorUrl = url;
+  clearTimeout(leaveTimer);
+  const host = get('editor');
+  host.replaceChildren();
+  host.hidden = !url;
+  island.classList.toggle('editing', !!url);
+  if (url) {
+    hovering = false;
+    stopTimer();
+    const frame = document.createElement('iframe');
+    frame.title = words.compose;
+    frame.height = height;
+    frame.src = url;
+    host.append(frame);
+  } else {
+    expand(false);
+    if (island.matches(':hover')) {
+      setHover(true);
+      expand(true);
+    }
+  }
+}
 function setText(node, value) {
   if (node.textContent !== value) node.textContent = value;
 }
@@ -57,7 +90,8 @@ function showCards() {
     if (!button) {
       button = get('card').content.firstElementChild.cloneNode(true);
       cards.set(row.id, button);
-      button.onclick = async () => {
+      button.onclick = async (event) => {
+        if (event.target.closest('.reply')) return;
         const ok = await fetch('open/' + encodeURIComponent(row.id), { method: 'POST' })
           .then((r) => r.ok)
           .catch(() => false);
@@ -67,6 +101,17 @@ function showCards() {
     }
     if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
     button.dataset.state = row.state;
+    const reply = button.querySelector('.reply');
+    const approval = row.tool === 'approval';
+    const label = approval ? words.review : row.state === 'waiting' ? words.answer : words.reply;
+    setText(reply, row.state === 'waiting' ? label : '↩');
+    reply.title = label;
+    reply.setAttribute('aria-label', label);
+    reply.onclick = () =>
+      approval
+        ? button.querySelector('.navigate').click()
+        : compose('reply/' + encodeURIComponent(row.id));
+    button.querySelector('.navigate').setAttribute('aria-label', row.title || words.untitled);
     const agent = button.querySelector('.agent');
     agent.hidden = !row.icon && !row.initial;
     agent.title = row.harness || '';
@@ -120,6 +165,7 @@ function expand(value) {
   clearTimeout(leaveTimer);
   if (value === expanded) return;
   expanded = value;
+  get('compose').hidden = !value;
   island.classList.toggle('expanded', value);
   summary.setAttribute('aria-expanded', String(value));
   list.inert = !value;
@@ -212,14 +258,18 @@ function render(data) {
   document.documentElement.lang = language;
   document.title = words.name;
   get('grip').title = data.docked ? '' : words.grip;
+  get('compose').title = words.compose;
+  get('compose').setAttribute('aria-label', words.compose);
   setText(get('error'), words.error);
   rows = data.sessions;
   const previousPopup = popupId;
   popupId = data.popupId;
   focusId = data.focusId;
   island.classList.toggle('mini', !!data.mini && !hovering);
-  island.hidden = !rows.length;
+  island.hidden = !rows.length && !data.editor;
+  edit(data.editor, data.editorHeight);
   if (!rows.length) {
+    if (editorUrl) return;
     setHover(false);
     expand(false);
     cards.clear();
@@ -238,6 +288,7 @@ function render(data) {
     island.classList.add('pulse');
     if (data.sound) chime(event.state).catch(() => console.warn('Audio unavailable'));
   }
+  if (editorUrl) return;
   if (!hovering && previousPopup !== popupId) {
     clearTimeout(leaveTimer);
     // Commit the compact geometry before the first automatic expansion.
@@ -259,6 +310,7 @@ function setHover(value) {
     .catch(() => {});
 }
 island.onmouseenter = () => {
+  if (editorUrl) return;
   clearTimeout(leaveTimer);
   setHover(true);
   island.classList.remove('mini');
@@ -266,6 +318,10 @@ island.onmouseenter = () => {
   if (!expanded) expand(true);
 };
 island.onmouseleave = () => {
+  if (editorUrl) {
+    hovering = false;
+    return;
+  }
   setHover(false);
   leaveTimer = setTimeout(() => expand(false), 240);
 };
@@ -277,6 +333,7 @@ get('grip').onpointerdown = (e) => {
   }
 };
 window.onkeydown = (e) => {
+  if (editorUrl) return;
   if (e.key === 'Escape') expand(false);
 };
 const events = new EventSource('events');
@@ -301,6 +358,7 @@ events.onmessage = async (e) => {
   render(data);
 };
 events.onerror = () => {
+  if (editorUrl) return;
   setHover(false);
   island.hidden = true;
   expand(false);

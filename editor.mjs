@@ -1,0 +1,424 @@
+const params = new URLSearchParams(location.hash.slice(1));
+const key = params.get('key');
+const language = params.get('language');
+const mode = params.get('mode');
+const zh = language === 'zh' || (language === 'auto' && navigator.language.startsWith('zh'));
+document.documentElement.lang = zh ? 'zh-CN' : 'en';
+const t = zh
+  ? {
+      title: '快速消息',
+      recent: '最近的本机会话',
+      search: '搜索会话、项目或 Agent',
+      empty: '没有匹配的会话',
+      untitled: '未命名会话',
+      loading: '正在读取…',
+      send: '发送',
+      queue: '忙时排队',
+      steer: '立即调整',
+      warn: '部分 Agent 会停止当前任务，再按新消息执行。',
+      placeholder: '输入消息…',
+      hint: '⌘ / Ctrl + Enter 发送',
+      submitting: '正在提交…',
+      queued: '已排队，当前任务结束后处理',
+      sent: 'CH 已接收消息',
+      answered: '回答已提交',
+      close: '关闭',
+      back: '返回',
+      retry: '重新读取',
+      open: '前往会话 ↗',
+      confirm: '提交回答',
+      other: '其他',
+      text: '输入回答…',
+      multiple: '多选',
+      optional: '选填',
+      stale: '这条请求已处理或失效，请重新读取。',
+      unavailable: '暂时无法处理，请在 CH 中查看。',
+      invalid: '请检查填写内容和选项。',
+      full: '会话队列已满，请稍后发送。',
+      busy: '会话正在处理其他请求。',
+      uncertain: '提交结果未知，请在 CH 查看后再决定是否重发。',
+      noQuestions: '没有可在岛上回答的问题，请在 CH 中查看。',
+      active: '执行中',
+      discard: '放弃草稿？',
+      keep: '继续编辑',
+      drop: '放弃',
+    }
+  : {
+      title: 'Quick message',
+      recent: 'Recent local sessions',
+      search: 'Search sessions, projects or agents',
+      empty: 'No matching sessions',
+      untitled: 'Untitled session',
+      loading: 'Loading…',
+      send: 'Send',
+      queue: 'Queue if busy',
+      steer: 'Steer now',
+      warn: 'Some agents stop the current task and restart with your message.',
+      placeholder: 'Write a message…',
+      hint: '⌘ / Ctrl + Enter to send',
+      submitting: 'Submitting…',
+      queued: 'Queued for the next available turn',
+      sent: 'Message accepted by CH',
+      answered: 'Answer submitted',
+      close: 'Close',
+      back: 'Back',
+      retry: 'Reload',
+      open: 'Open in CH ↗',
+      confirm: 'Submit answer',
+      other: 'Other',
+      text: 'Enter your answer…',
+      multiple: 'Select all that apply',
+      optional: 'Optional',
+      stale: 'This request has closed or expired. Reload to check.',
+      unavailable: 'Unavailable. Check this session in CH.',
+      invalid: 'Check your answers and selections.',
+      full: 'Mailbox full. Try later.',
+      busy: 'Another request is in progress.',
+      uncertain: 'Delivery unknown. Check CH before resending.',
+      noQuestions: 'No supported questions here. Check this session in CH.',
+      active: 'Running',
+      discard: 'Discard draft?',
+      keep: 'Keep editing',
+      drop: 'Discard',
+    };
+const get = (id) => document.getElementById(id);
+const content = get('content'),
+  note = get('note'),
+  actions = get('actions'),
+  back = get('back'),
+  close = get('close');
+close.title = t.close;
+back.title = t.back;
+let busy = false,
+  dirty = false,
+  finished = false,
+  generation = 0,
+  submit,
+  timer,
+  confirming = false;
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function button(text, run, cls) {
+  const b = el('button', text, cls);
+  b.type = 'button';
+  b.onclick = run;
+  return b;
+}
+function status(message = '', error = false) {
+  note.textContent = message;
+  note.classList.toggle('error', error);
+}
+async function request(action, args = {}) {
+  const res = await fetch('editor/' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...args, key }),
+  });
+  if (!res.ok) throw new Error();
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+function reset(title, detail) {
+  clearTimeout(timer);
+  generation++;
+  dirty = false;
+  submit = undefined;
+  confirming = false;
+  get('title').textContent = title;
+  get('detail').textContent = detail;
+  back.hidden = true;
+  content.oninput = null;
+  content.replaceChildren();
+  actions.replaceChildren();
+  status();
+  content.scrollTop = 0;
+}
+async function leave() {
+  clearTimeout(timer);
+  try {
+    await request('close');
+  } catch {
+    finished = false;
+    close.disabled = false;
+    status(t.unavailable, true);
+  }
+}
+function cancel(next) {
+  if (busy || finished || confirming) return;
+  if (!dirty) {
+    next();
+    return;
+  }
+  confirming = true;
+  const buttons = [...actions.children],
+    message = note.textContent;
+  status(t.discard);
+  actions.replaceChildren(
+    button(t.keep, () => {
+      confirming = false;
+      actions.replaceChildren(...buttons);
+      status(message);
+    }),
+    button(
+      t.drop,
+      () => {
+        dirty = false;
+        confirming = false;
+        next();
+      },
+      'danger',
+    ),
+  );
+}
+close.onclick = () => cancel(leave);
+window.onkeydown = (event) => {
+  if (event.isComposing || event.keyCode === 229) return;
+  if (event.key === 'Escape') cancel(leave);
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.repeat) {
+    event.preventDefault();
+    submit?.click();
+  }
+};
+function showError(e, write = false) {
+  status(t[e.message] || (write ? t.uncertain : t.unavailable), true);
+}
+function commit(label, action, values) {
+  submit = button(
+    label,
+    async () => {
+      if (busy || finished || confirming) return;
+      const params = values();
+      if (!params) return;
+      busy = true;
+      status(t.submitting);
+      content.inert = actions.inert = back.disabled = close.disabled = true;
+      try {
+        const { receipt } = await request(action, params);
+        if (!['sent', 'queued', 'answered'].includes(receipt)) throw new Error();
+        dirty = false;
+        finished = true;
+        clearTimeout(timer);
+        status(t[receipt]);
+        setTimeout(leave, 1150);
+      } catch (e) {
+        showError(e, true);
+        if (e.message === 'stale' || !Object.hasOwn(t, e.message) || e.message === 'uncertain') {
+          submit.disabled = true;
+          if (action === 'answer') actions.append(button(t.retry, () => cancel(start)));
+        }
+      } finally {
+        busy = false;
+        if (!finished) content.inert = actions.inert = back.disabled = close.disabled = false;
+      }
+    },
+    'primary',
+  );
+  actions.append(submit);
+}
+function name(row) {
+  return row.title || row.project || t.untitled;
+}
+function context(row) {
+  return [row.project !== row.title && row.project, row.harness, row.duplicate && row.id.slice(-8)]
+    .filter(Boolean)
+    .join(' · ');
+}
+function icon(row) {
+  const host = el('span', Array.from(row.harness || '↗')[0].toUpperCase(), 'icon');
+  if (row.icon) {
+    const image = new Image();
+    image.alt = '';
+    image.onload = () => host.replaceChildren(image);
+    image.src = 'icons/' + encodeURIComponent(row.icon);
+  }
+  return host;
+}
+let searchTerm = '';
+function recent(rows) {
+  reset(t.title, t.recent);
+  for (const row of rows)
+    row.duplicate = rows.some(
+      (other) =>
+        other !== row &&
+        name(row) === name(other) &&
+        row.project === other.project &&
+        row.harness === other.harness,
+    );
+  const search = el('input');
+  search.type = 'search';
+  search.placeholder = t.search;
+  search.value = searchTerm;
+  const list = el('div', undefined, 'sessions');
+  content.append(search, list);
+  const update = () => {
+    searchTerm = search.value;
+    const term = searchTerm.trim().toLowerCase();
+    list.replaceChildren();
+    for (const row of rows) {
+      if (![name(row), context(row)].join(' ').toLowerCase().includes(term)) continue;
+      const entry = button('', () => write(row, rows), 'thread');
+      const caption = el('span');
+      caption.append(el('strong', name(row)), el('small', context(row)));
+      const date = new Date(row.updated);
+      const when =
+        row.state === 'running'
+          ? t.active
+          : Number.isNaN(+date)
+            ? ''
+            : date.toLocaleDateString(zh ? 'zh-CN' : 'en', { month: 'short', day: 'numeric' });
+      entry.append(icon(row), caption, el('small', when, row.state === 'running' ? 'active' : ''));
+      list.append(entry);
+    }
+    if (!list.childElementCount) list.append(el('p', t.empty, 'empty'));
+  };
+  update();
+  search.oninput = update;
+  search.onkeydown = (event) => {
+    if (event.key === 'Enter' && !event.isComposing && !event.ctrlKey && !event.metaKey)
+      list.firstElementChild?.click();
+  };
+  search.focus();
+}
+function write(row, rows) {
+  reset(name(row), context(row));
+  if (rows) {
+    back.hidden = false;
+    back.onclick = () => cancel(() => recent(rows));
+  }
+  const text = el('textarea');
+  text.placeholder = t.placeholder;
+  const select = el('select');
+  select.append(new Option(t.queue, 'mailbox'), new Option(t.steer, 'steer'));
+  select.onchange = () => status(select.value === 'steer' ? t.warn : t.hint);
+  content.append(text);
+  actions.append(select);
+  commit(t.send, 'send', () => ({ id: row.id, mode: select.value, text: text.value }));
+  text.oninput = () => {
+    dirty = !!text.value;
+    submit.disabled = !text.value.trim();
+  };
+  text.oninput();
+  select.onchange();
+  text.focus();
+}
+function promptField(field, index) {
+  const block = el('fieldset'),
+    label = el('legend', field.prompt);
+  if (field.multiple) label.append(el('small', t.multiple));
+  if (field.optional) label.append(el('small', t.optional));
+  block.append(label);
+  const picks = [];
+  function choice(option) {
+    const item = el('label'),
+      input = el('input');
+    input.type = field.multiple ? 'checkbox' : 'radio';
+    input.name = 'field' + index;
+    const caption = el('span', option.label);
+    if (option.description) caption.append(el('small', option.description));
+    item.append(input, caption);
+    block.append(item);
+    return input;
+  }
+  for (const option of field.options) picks.push(choice(option));
+  const other = field.options.length && field.other ? choice({ label: t.other }) : undefined;
+  let text;
+  if (!field.options.length || other) {
+    text = el('textarea');
+    text.placeholder = t.text;
+    text.rows = 2;
+    block.append(text);
+    if (other) {
+      text.hidden = true;
+      block.onchange = () => {
+        text.hidden = !other.checked;
+        if (other.checked) text.focus();
+      };
+    }
+  }
+  content.append(block);
+  return () => {
+    const selected = field.options.filter((_, i) => picks[i].checked).map((o) => o.label);
+    const free = text && (!other || other.checked);
+    if (free && text.value.trim()) selected.push(text.value.trim());
+    if ((!field.optional && !selected.length) || (other?.checked && !text.value.trim())) {
+      block.scrollIntoView({ block: 'nearest' });
+      (free ? text : picks[0])?.focus();
+      return null;
+    }
+    return selected;
+  };
+}
+async function questions(row) {
+  reset(name(row), context(row));
+  const token = generation;
+  status(t.loading);
+  const reload = button(t.retry, () => cancel(() => questions(row)));
+  const open = button(t.open, () => cancel(() => request('open').catch((e) => showError(e))));
+  actions.append(open);
+  try {
+    const { questions: items } = await request('questions', { id: row.id });
+    if (generation !== token) return;
+    if (!items.length) {
+      status(t.noQuestions);
+      actions.append(reload);
+      return;
+    }
+    const item = items[0];
+    const readers = item.fields.map(promptField);
+    content.oninput = () => {
+      dirty = true;
+    };
+    status();
+    commit(t.confirm, 'answer', () => {
+      const values = readers.map((read) => read());
+      if (values.includes(null)) {
+        status(t.invalid, true);
+        return;
+      }
+      return { id: row.id, item, values };
+    });
+    const check = async () => {
+      if (generation !== token || finished) return;
+      if (!busy && !confirming) {
+        try {
+          const current = await request('questions', { id: row.id });
+          if (generation !== token || busy || finished) return;
+          if (!current.questions.some((q) => JSON.stringify(q) === JSON.stringify(item))) {
+            if (!dirty && current.questions.length) return questions(row);
+            if (!dirty) return leave();
+            submit.disabled = true;
+            status(t.stale, true);
+            actions.replaceChildren(open, reload);
+            return;
+          }
+        } catch {
+          /* Submit always checks the interaction again. */
+        }
+      }
+      if (!finished && token === generation) timer = setTimeout(check, 5000);
+    };
+    timer = setTimeout(check, 5000);
+  } catch (e) {
+    showError(e);
+    actions.append(reload);
+  }
+}
+async function start() {
+  reset(t.title, '');
+  status(t.loading);
+  try {
+    const { targets } = await request('list');
+    if (mode === 'recent') recent(targets);
+    else if (mode === 'answer') await questions(targets[0]);
+    else write(targets[0]);
+  } catch (e) {
+    showError(e);
+    actions.append(button(t.retry, start));
+  }
+}
+start();

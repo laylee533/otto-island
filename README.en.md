@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/icon.png" alt="" width="74"></p>
 <h1 align="center">Otto Island</h1>
-<p align="center">See what your CodexHost sessions are doing and jump straight to the one that needs you.</p>
+<p align="center">Follow CodexHost tasks, send follow-ups and answer questions from the top of your screen.</p>
 <p align="center"><a href="README.md">简体中文</a> · <b>English</b> · <a href="https://github.com/laylee533/otto-island/releases/latest/download/ch-progress-island.zip">Download ZIP</a> · <a href="https://github.com/laylee533/otto-island/releases">Releases</a></p>
 
 <p align="center"><img src="assets/overview-en.png" width="656" alt="A report awaiting a decision above two running sessions for search and mobile layout"></p>
@@ -8,6 +8,18 @@
 You can keep reading a pull request while Codex runs a search benchmark in one thread and checks a mobile layout in another. When a third session needs a decision, Otto Island brings it to the top. Hover to read the latest progress, then click the card to open the right conversation.
 
 Session Island is now **Otto Island**. Search for Otto Island in the CodexHost plugin marketplace. Existing users can update in place and keep their settings.
+
+## Continue a conversation from the island
+
+| Send a follow-up | Answer a question |
+| --- | --- |
+| <img src="assets/reply-en.png" width="408" alt="Follow up on order search with Queue if busy selected"> | <img src="assets/question-en.png" width="408" alt="Choose an incremental migration or write a custom answer"> |
+
+- **Reply to a task.** Click ↩ on a running or completed card. Press ⌘ Enter or Ctrl Enter to send. The editor keeps the same recipient even if another session raises an alert. Escape closes the editor and asks before discarding a draft.
+- **Reach a recent session.** Click the pencil on the expanded island or press Ctrl Shift Space in CH. The macOS top-edge panel also supports Option Space globally. The shortcuts work while the island is hidden. Search up to 50 recent local sessions by title, project or agent. Check the project when two titles match.
+- **Choose when to send.** The default, “Queue if busy”, sends immediately when free. Otherwise CH holds the message until the current task and queued follow-ups finish. “Steer now” adjusts the running task. Some agents stop the current task and restart with the new message. If delivery is uncertain, check CH before resending.
+- **Answer questions.** Input requests open the island. Click “Answer” to choose an option, select several or type a response. Submit a group of questions together. Multiple selection depends on the flag supplied by CH. If an agent offers several choices but the island only allows one, use “Open in CH”. The extension checks that the request is still pending before submission.
+- **Review approvals.** Click the approval button to open the original thread in CH, review the action and decide there. Fields marked as secret also stay in CH.
 
 ## From the first message to the final reply
 
@@ -49,7 +61,7 @@ Expansion takes about 290 ms and collapse about 210–250 ms. A moving highlight
 | Title, latest progress and active count | A brief result with elapsed time when available |
 
 - **Hover over the title** to see progress, tool activity and elapsed time for each session. Scroll longer lists. Move away or press Escape to collapse.
-- **Click a card** to open its thread by ID in the CodexHost desktop shell. Handle approvals and questions in the original conversation.
+- **Click a card** to open its thread by ID in the CodexHost desktop shell. Use ↩ to reply from the island.
 - **Spot changes** through amber for waiting, mint for running, blue for completed and red for failed. Results stay visible for about 12 seconds. Detected interruptions stay for about 5 seconds.
 - **Drag the three bars** to move the window with docking off. CodexHost remembers where you leave it.
 
@@ -69,23 +81,26 @@ Requires the CodexHost desktop shell with managed extension windows and the acti
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| Pop up on turn start, completion or failure | On | One switch controls all three events. Hover still works when off |
+| Pop up on start, input request, completion or failure | On | Hover still works when off. Open the editor when ready |
+| Quick message shortcut (macOS top edge) | Option Space | Choose Option Shift Space or Off. On Windows, use Ctrl Shift Space inside CH |
 | Mini mode after 15 seconds without updates | Off | Shrinks when all sessions are running. Hover or an update restores the panel |
-| Dock to the top edge on macOS and Windows | On | Uses an on-demand native panel on macOS and a compact CH window on Windows |
+| Dock to the top edge on macOS and Windows | On | Uses a native panel on macOS and a compact CH window on Windows |
 | Play short alerts | On | Plays a macOS sound or a Web Audio chime for new host notifications |
 | Show local progress and reply previews | On | Shows progress, activity, elapsed time and replies. Turn off to use the host activity summary alone |
 | Panel language | System | Choose English or Simplified Chinese. Session text stays in its original language |
 
-## Performance · v1.5.0
+## Performance · v1.6.0
 
-Apple M4, 24 GiB RAM, macOS 27.3, CodexHost 0.70.0. The collapsed panel measured 30 points high at Y = 0 on an external primary display. With two local sessions running, we sampled the two processes below once per second for 31.82 seconds. CPU is relative to one logical core and RSS includes shared pages. The main CH window, GPU and any short-lived result lookup are outside this sample.
+Apple M4, 24 GiB RAM, macOS 27.3, CodexHost 0.70.0. One local session was running, the top-edge panel was collapsed, the global shortcut was enabled and the editor had yet to open. We took 31 samples over 34.64 seconds. CPU is relative to one logical core and RSS includes shared pages. The CH main window, GPU, WebKit helpers and temporary CLI calls are outside this two-process sample.
 
 | Process | Mean CPU | Mean RSS |
 | --- | ---: | ---: |
-| Backend | 0.094% | 46.8 MiB |
-| macOS panel | 0.251% | 33.1 MiB |
+| Backend | 0.115% | 58.3 MiB |
+| macOS panel | 0.029% | 65.6 MiB |
 
-In a separate 30-second run, eight simulated sessions each wrote two updates per second. The first card of the expanded standard window in headless Chrome registered **60 of 60** changes. Median latency from a write to an already watched file to the DOM update was **154 ms**, with **158 ms at P95** and zero main-thread tasks over 50 ms. Session discovery and completed-reply retrieval take additional time. A Chromium simulation on macOS exercised the Windows code path at 150% scaling, including moving a saved window to Y = 0, hover, navigation and undocking. Windows taskbar stacking, mixed-DPI monitors and a built-in notched primary display still need device testing.
+The macOS panel creates a WebKit view when you open the editor and removes it on close. In a separate idle test, simulated hotkey events opened the session picker ten times. Panel RSS went from 62.7 MiB before the first open to 87.2 MiB after the last close. Turning off the global shortcut stopped the idle panel process.
+
+In two 30-second runs, eight simulated sessions each wrote two updates per second. The first card in the expanded standard window in headless Chrome registered **60 of 60** changes in each run. Median latency from a write to an already watched file to the DOM update was **156–157 ms**, with **158–159 ms at P95** and zero main-thread tasks over 50 ms. Session discovery and completed-reply retrieval take additional time. A Chromium simulation on macOS exercised the Windows code path at 150% scaling, including docking, hover, navigation and undocking. Windows taskbar stacking, mixed-DPI monitors and a built-in notched primary display still need device testing.
 
 ## Standard window performance baseline · v1.1.0
 
@@ -99,7 +114,7 @@ Apple M4, 24 GiB RAM, macOS 27.3. CPU percentages use one logical core as 100%. 
 
 The load test appended two progress updates per second to each of eight temporary session logs, 480 writes total. A MutationObserver on the first card recorded **60 of 60** text changes. Median write-to-DOM latency was **156 ms**, with **158 ms at P95**. The page recorded zero main-thread long tasks over 50 ms during the sample. This measures updates to files already being watched. Initial session discovery, model generation and upstream disk writes add their own latency. Results depend on workload and hardware.
 
-- Activity checks run every 3 s while idle and every 1.2 s while active. The backend releases file watchers when work ends and closes the window once results expire.
+- Activity checks run every 3 s while idle and every 1.2 s while active. The backend releases file watchers when work ends and hides the island once results expire.
 - File reads and concurrent updates are batched. The elapsed timer stops while collapsed. Expanded cards are reused across updates to preserve scroll position.
 - The macOS panel uses Core Animation for resizing and highlights. The standard window uses CSS animations.
 
@@ -113,7 +128,9 @@ Plan progress comes from structured steps in local records. When CH shows a sing
 
 When a session completes, the extension uses the reply in the local turn record first. If the reply is missing and previews are enabled, it reads the latest turn with `codexhost thread read <thread ID> --format json`. It checks the thread ID and any known turn ID, then takes up to 320 characters. At most two lookups run concurrently, with a 2.5-second timeout per attempt and up to three attempts per result. If the host has no result, the card keeps the available progress or status.
 
-On macOS, the system `/usr/bin/osascript` runs the bundled `macOS/panel.js`. Display data and click events travel over standard input and output. The panel starts on demand and exits when idle or disabled. The standard window receives updates over 127.0.0.1 using an ephemeral port and a random per-activation path. Previews are processed locally. CH stores the settings and standard window position.
+On macOS, the system `/usr/bin/osascript` runs the bundled `macOS/panel.js`. Display data and click events travel over standard input and output. With the global shortcut enabled, the panel stays hidden while idle. With it off, the panel exits once there are no sessions, results or editors to display. The standard window receives updates over 127.0.0.1 using an ephemeral port and a random per-activation path. Previews are processed locally. CH stores the settings and standard window position.
+
+Quick messages use the local CodexHost CLI. The extension reads the recent list on demand and checks for pending questions every five seconds while the answer form is open. Messages go through standard input. The CH CLI requires a file for structured answers, so the plugin writes a private file in a dedicated temporary directory and removes it when the command ends. Submissions are bound to thread IDs and answers also require a matching interaction ID. Tests used the CH CLI with an isolated runtime. macOS shortcut registration and synthetic events were verified. Physical keystrokes and OS-level keyboard focus remain unverified because the test machine was locked.
 
 - **Only the title and state appear.** Other harnesses, unavailable local files, a changed Codex format or a turn without commentary can all produce this view. A long turn can still lack an elapsed time if the index is unavailable.
 - **The panel stays hidden.** Check that the plugin is enabled, the desktop shell is installed and a local session is running. A web-only client cannot host the desktop panel.

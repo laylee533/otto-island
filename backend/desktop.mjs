@@ -13,11 +13,28 @@ const localApps = process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'
 const cli =
   [
     process.env.CODEXHOST_CLI_PATH,
+    process.env.CODEXHOST_LAUNCHER_EXECUTABLE,
     windows
       ? join(localApps, 'Programs', 'codexhost', 'bin', 'codexhost.exe')
       : join(homedir(), '.local/bin/codexhost'),
     process.platform === 'darwin' && '/Applications/codexhost.app/Contents/MacOS/codexhost',
   ].find((file) => file && existsSync(file)) || (windows ? 'codexhost.exe' : 'codexhost');
+
+export async function thread(args, signal, input, timeout = 12000) {
+  const job = run(cli, ['thread', ...args, '--format', 'json'], {
+    timeout,
+    maxBuffer: 2 * 1024 * 1024,
+    windowsHide: true,
+    signal,
+  });
+  if (input !== undefined) {
+    // A CLI that exits early reports its error via the process result.
+    job.child.stdin?.on('error', () => {});
+    job.child.stdin?.end(input);
+  }
+  const { stdout } = await job;
+  return JSON.parse(stdout);
+}
 
 // The latest turn is the only result accessible via the local read command.
 export async function readResult(id, turnId, signal) {
@@ -27,13 +44,7 @@ export async function readResult(id, turnId, signal) {
     if (wait) await delay(wait, undefined, { signal });
     let data;
     try {
-      const { stdout } = await run(cli, ['thread', 'read', id, '--format', 'json'], {
-        timeout: 2500,
-        maxBuffer: 2 * 1024 * 1024,
-        windowsHide: true,
-        signal,
-      });
-      data = JSON.parse(stdout);
+      data = await thread(['read', id], signal, undefined, 2500);
     } catch (error) {
       // The host may briefly report an unavailable thread while persisting a fast turn.
       if (signal.aborted || !Number.isInteger(error.code) || attempt === delays.length - 1) throw error;
@@ -49,8 +60,9 @@ export async function readResult(id, turnId, signal) {
 
 // One system AppKit process per active window. The child sees only the display
 // payload. It exits on EOF even if the extension backend is killed abruptly.
-export function createPanel(ctx, openSession, hover, icons) {
+export function createPanel(ctx, openSession, hover, icons, compose) {
   const sent = new Set();
+  let shortcutReady = false;
   let child,
     ready = false,
     retryAt = 0;
@@ -58,6 +70,7 @@ export function createPanel(ctx, openSession, hover, icons) {
     if (!child) return;
     const current = child;
     child = undefined;
+    shortcutReady = false;
     ready = false;
     hover(false);
     current.stdin.end();
@@ -117,7 +130,8 @@ export function createPanel(ctx, openSession, hover, icons) {
         buffer = lines.pop();
         for (const line of lines) {
           try {
-            const { shown, open, hovering } = JSON.parse(line);
+            const { shown, open, hovering, write, shortcutReady: registered } = JSON.parse(line);
+            if (typeof registered === 'boolean') shortcutReady = registered;
             if (typeof hovering === 'boolean') hover(hovering);
             if (shown) {
               clearTimeout(timeout);
@@ -125,6 +139,7 @@ export function createPanel(ctx, openSession, hover, icons) {
               resolve(true);
             }
             if (open) openSession(open).catch(() => console.warn('Could not open session'));
+            if (write) compose(write);
           } catch {
             return failed();
           }
@@ -137,6 +152,9 @@ export function createPanel(ctx, openSession, hover, icons) {
     show,
     stop,
     update,
+    get shortcutReady() {
+      return !!child && shortcutReady;
+    },
     get ready() {
       return ready;
     },

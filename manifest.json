@@ -2,16 +2,16 @@
   "manifestVersion": 2,
   "id": "ch-progress-island",
   "name": { "en": "Otto Island", "zh-CN": "Otto Island" },
-  "version": "1.5.1",
+  "version": "1.6.0",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/otto-island",
   "description": {
-    "en": "Follow local CodexHost sessions in a floating pill. Hover for live Codex progress, spot requests for input and jump back to a thread.",
-    "zh-CN": "在桌面浮窗里查看本机任务，悬停阅读 Codex 实时进度，优先处理等待审批和回答的会话，点击卡片直达原会话。"
+    "en": "Follow local CodexHost sessions, send follow-ups, answer questions and open approval requests from the top of your screen.",
+    "zh-CN": "在屏幕顶部查看本机会话进度，直接发消息、回答问题，一键回到 CH 处理审批。"
   },
   "details": {
-    "en": "Dock on macOS or Windows. Identify agents by their icons. Preview turn starts, replies and failures. Hover to pause rotation and result expiry. Optional mini mode shrinks the island after 15 quiet seconds. Previews use local Codex activity, plan steps and the CH CLI for missing replies. macOS runs the bundled AppKit panel on demand.",
-    "zh-CN": "macOS 和 Windows 支持贴顶显示。卡片显示 Agent 图标，新一轮开始、完成或失败时可自动弹出。多会话轮换，悬停暂停倒计时。可选迷你模式在 15 秒无更新后缩小。预览使用本机 Codex 记录与可用的计划步骤，缺少回复时通过 CH 命令行补读。macOS 按需启动内置 AppKit 面板。"
+    "en": "Dock on macOS or Windows. See agent icons, local progress and plan steps. Reply on a card or search recent threads with Ctrl + Shift + Space in CH. Use Option + Space with the macOS top-edge panel. The CH CLI queues messages when busy by default. Choose Steer now to adjust a running task. Approvals open in CH.",
+    "zh-CN": "macOS 和 Windows 支持贴顶显示，查看 Agent 图标、进度和计划步骤。点击卡片上的回复按钮或在 CH 内按 Ctrl + Shift + 空格搜索最近会话。macOS 贴顶模式还可用 ⌥ 空格。通过 CH 命令行发送，默认忙时排队，可选择立即调整。权限审批回到 CH 处理。"
   },
   "categories": ["workflow", "interface"],
   "icon": "assets/icon.png",
@@ -21,7 +21,19 @@
       "key": "autoPop",
       "type": "boolean",
       "default": true,
-      "label": { "en": "Pop up on turn start, completion or failure", "zh-CN": "会话开始新一轮、完成或失败时自动弹出" }
+      "label": { "en": "Pop up on start, input request, completion or failure", "zh-CN": "开始、待处理、完成或失败时自动弹出" }
+    },
+    {
+      "key": "shortcut",
+      "type": "select",
+      "default": "option",
+      "label": { "en": "Quick message shortcut (macOS top edge)", "zh-CN": "快速消息全局快捷键（macOS 贴顶）" },
+      "description": { "en": "Keeps the native panel ready while idle. In CH, use Ctrl + Shift + Space.", "zh-CN": "开启后原生面板空闲时保持待命。CH 窗口内也可按 Ctrl + Shift + Space。" },
+      "options": [
+        { "value": "option", "label": { "en": "Option + Space", "zh-CN": "⌥ 空格" } },
+        { "value": "shiftOption", "label": { "en": "Option + Shift + Space", "zh-CN": "⌥ ⇧ 空格" } },
+        { "value": "off", "label": { "en": "Off", "zh-CN": "关闭" } }
+      ]
     },
     {
       "key": "mini",

@@ -69,12 +69,13 @@ export function presentation(notify) {
     )
       popup = undefined;
     const failed = fresh.findLast((row) => row.state === 'failed');
+    const attention = fresh.find((row) => row.state === 'waiting');
     const finish = fresh.findLast((row) => row.state === 'completed');
     const start = fresh.find(
       (row) => row.state === 'running' && prior.get(row.id)?.state !== 'waiting',
     );
     // A newer failure may replace a failure. Other events wait for the normal summary.
-    const row = failed || (popup?.state === 'failed' ? undefined : finish || start);
+    const row = failed || (popup?.state === 'failed' ? undefined : attention || finish || start);
     if (!initial && !hovering && settings.autoPop !== false && row) {
       popup = { id: row.id, state: row.state, until: now + (row === start ? START_MS : RESULT_MS) };
     }

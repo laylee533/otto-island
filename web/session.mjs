@@ -1,5 +1,24 @@
 // CH's Web shell has its own read markers, including for non-Codex harnesses.
 export function activate(api) {
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (
+        event.code !== 'Space' ||
+        !event.ctrlKey ||
+        !event.shiftKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.isComposing ||
+        event.repeat ||
+        event.defaultPrevented
+      )
+        return;
+      event.preventDefault();
+      api.backend.invoke('compose', {}).catch(() => {});
+    },
+    { signal: api.signal },
+  );
   const current = () => api.session.getActive();
   const initial = current();
   let selected = initial?.id;

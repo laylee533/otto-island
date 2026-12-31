@@ -199,12 +199,64 @@ header {
   height: 8px;
 }
 .row {
+  cursor: pointer;
+  position: relative;
   display: block;
   width: 100%;
   border-radius: 15px;
   background: #202329;
   padding: 13px 14px;
   transition: background 0.15s;
+}
+.navigate {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.row .line,
+.row .desc,
+.row .plan,
+.meta {
+  position: relative;
+}
+.reply,
+#compose {
+  position: relative;
+  color: #cbd3df;
+  margin: -5px 0;
+  padding: 4px 7px;
+  font-size: 16px;
+  border-radius: 7px;
+  line-height: 1;
+  flex: none;
+}
+.reply:hover,
+#compose:hover {
+  color: white;
+  background: #ffffff19;
+}
+.row[data-state='waiting'] .reply {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: #ffbf6817;
+}
+#island.editing {
+  width: 408px;
+  border-radius: 0 0 18px 18px;
+}
+#island.editing.detached {
+  border-radius: 18px;
+}
+.editing header,
+.editing #drawer,
+.editing #error {
+  display: none;
+}
+#editor iframe {
+  display: block;
+  border: none;
+  width: 100%;
 }
 .row + .row {
   margin-top: 5px;

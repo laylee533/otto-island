@@ -2,11 +2,12 @@ import { createServer } from 'node:http';
 import { createPanel, readResult } from './backend/desktop.mjs';
 import { presentation } from './backend/presentation.mjs';
 import { agentIcons } from './backend/icons.mjs';
+import { messages, failure } from './backend/messages.mjs';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { html } from './island.mjs';
+import { html, editorHtml } from './island.mjs';
 import { follow } from './progress.mjs';
 
 const ACTIVE_MS = 1200;
@@ -22,6 +23,9 @@ export async function activate(ctx) {
   const prefix = '/' + randomBytes(24).toString('hex') + '/';
   const assets = new Map([
     ['', ['text/html', html]],
+    ['compose', ['text/html', editorHtml]],
+    ['editor.css', ['text/css', readFileSync(join(ctx.extensionDir, 'editor.css'))]],
+    ['editor.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'editor.mjs'))]],
     ['panel.css', ['text/css', readFileSync(join(ctx.extensionDir, 'panel.css'))]],
     ['strings.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'strings.mjs'))]],
     ['panel.mjs', ['text/javascript', readFileSync(join(ctx.extensionDir, 'panel.mjs'))]],
@@ -47,9 +51,11 @@ export async function activate(ctx) {
   const view = presentation(publish);
   const plans = new Map();
   const icons = agentIcons(ctx, changed);
-  const native = createPanel(ctx, openSession, (value) => setHover('native', value), icons);
+  let editor;
+  const native = createPanel(ctx, openSession, (value) => setHover('native', value), icons, compose);
   let hoverSource;
   function setHover(source, value) {
+    if (editor && source !== 'editor') return;
     if (closed || (value ? hoverSource === source : hoverSource !== source)) return;
     const now = Date.now();
     hoverSource = value ? source : undefined;
@@ -64,8 +70,88 @@ export async function activate(ctx) {
   }
   const dockWindows = () => process.platform === 'win32' && settings.topEdge !== false;
   const useNative = () => process.platform === 'darwin' && settings.topEdge !== false;
+  const shortcut = () =>
+    useNative() && ['option', 'shiftOption'].includes(settings.shortcut)
+      ? settings.shortcut
+      : undefined;
   const abort = new AbortController();
   let reading = 0;
+
+  function compose({ id } = {}) {
+    if (closed || editor) return false;
+    const row = id === undefined ? undefined : rows.find((item) => item.threadId === id);
+    if (id !== undefined && !row) return false;
+    if (row?.pending === 'approval' && row.state === 'waiting') return false;
+    const key = randomBytes(16).toString('hex');
+    const language = settings.language || 'auto';
+    const mode = row?.state === 'waiting' ? 'answer' : row ? 'reply' : 'recent';
+    const params = new URLSearchParams({ key, language, mode });
+    editor = {
+      key,
+      id,
+      height: mode === 'reply' ? 248 : 370,
+      url: origin + prefix + 'compose#' + params,
+      request: messages(row, abort.signal),
+    };
+    setHover('editor', true);
+    publish();
+    operation = operation.then(reconcile).catch(() => {
+      readError = true;
+    });
+    return true;
+  }
+  function closeEditor() {
+    editor = undefined;
+    setHover('editor', false);
+    wake();
+  }
+  async function editorAction(req, res, action) {
+    res.setHeader('Content-Type', 'application/json');
+    const session = editor;
+    if (!session || req.headers['content-type'] !== 'application/json') return res.writeHead(403).end();
+    const write = action === 'send' || action === 'answer';
+    let acquired = false;
+    try {
+      let text = '';
+      req.setEncoding('utf8');
+      for await (const chunk of req) {
+        text += chunk;
+        if (text.length > 1024 * 1024) return res.writeHead(413).end();
+      }
+      const params = JSON.parse(text);
+      if (!params || session !== editor || params.key !== session.key) return res.writeHead(403).end();
+      if (session.writing) return res.end(JSON.stringify({ error: 'busy' }));
+      if (action === 'close') {
+        res.end('{}');
+        closeEditor();
+        return;
+      }
+      if (action === 'open' && session.id) {
+        await ctx.windows.showHost('/?session=' + encodeURIComponent(session.id));
+        res.end('{}');
+        if (editor === session) closeEditor();
+        return;
+      }
+      if (write) {
+        session.writing = true;
+        acquired = true;
+      }
+      const result = await session.request(action, params);
+      if (result.targets && !session.id) {
+        await Promise.all(
+          result.targets.map(async (target) => {
+            if (await icons.ready(target.harnessId)) target.icon = target.harnessId;
+          }),
+        );
+      }
+      res.end(JSON.stringify(result));
+      if (write) wake();
+    } catch (error) {
+      res.end(JSON.stringify({ error: failure(error, write) }));
+    } finally {
+      if (acquired) session.writing = false;
+    }
+  }
 
   function dismiss(row) {
     if (closed || row?.state !== 'completed' || finished.get(row.threadId) !== row) return;
@@ -152,6 +238,9 @@ export async function activate(ctx) {
     }
     const next = JSON.stringify({
       sessions,
+      editor: editor?.url,
+      editorHeight: editor?.height,
+      shortcut: shortcut(),
       ...display,
       sound: settings.sound !== false,
       language: settings.language || 'auto',
@@ -161,7 +250,7 @@ export async function activate(ctx) {
     if (next === payload) return;
     payload = next;
     updates++;
-    if (rows.length && useNative()) native.update(payload);
+    if (useNative()) native.update(payload);
     for (const client of clients) client.write('data: ' + payload + '\n\n');
   }
   function changed() {
@@ -269,18 +358,23 @@ export async function activate(ctx) {
       }
     }
     lastScan = now;
+    const pendingInputs = new Map();
+    for (const event of snapshot.notifications) {
+      if (event.kind !== 'approval' && event.kind !== 'question') continue;
+      if (event.revision > (pendingInputs.get(event.threadId)?.revision ?? -1))
+        pendingInputs.set(event.threadId, event);
+    }
     const running = [];
     for (const [id, row] of current) {
       if (!active(row)) continue;
       const prior = previous.get(id);
       finished.delete(id);
       if (settings.preview !== false) attach(row, now);
-      const event = alerts.get(id);
       if (row.state === 'waiting') {
-        const alert = event?.revision ?? (prior?.state === 'waiting' ? prior.alert : undefined);
-        const pending = ['approval', 'question'].includes(event?.kind)
-          ? event.kind
-          : prior?.pending || 'input';
+        const interaction = pendingInputs.get(id);
+        const alert =
+          alerts.get(id)?.revision ?? (prior?.state === 'waiting' ? prior.alert : undefined);
+        const pending = interaction?.kind || prior?.pending || 'input';
         const waiting = { ...row, alert, pending };
         running.push(waiting);
         current.set(id, waiting);
@@ -317,7 +411,7 @@ export async function activate(ctx) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'",
+      "default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
     );
     if (
       closed ||
@@ -327,6 +421,7 @@ export async function activate(ctx) {
     )
       return res.writeHead(403).end();
     const path = req.url.slice(prefix.length);
+    if (path === 'favicon.ico') return res.writeHead(204).end();
     if (req.method === 'GET' && path.startsWith('icons/')) {
       const icon = icons.get(path.slice(6));
       if (!icon) return res.writeHead(404).end();
@@ -353,6 +448,15 @@ export async function activate(ctx) {
       return;
     }
     if (req.method !== 'POST' || req.headers.origin !== origin) return res.writeHead(403).end();
+    if (path.startsWith('editor/')) return editorAction(req, res, path.slice(7));
+    if (path === 'compose' || path.startsWith('reply/')) {
+      const row =
+        path === 'compose'
+          ? undefined
+          : rows.find((r) => encodeURIComponent(r.threadId) === path.slice(6));
+      if (path !== 'compose' && !row) return res.writeHead(404).end();
+      return res.writeHead(compose({ id: row?.threadId }) ? 204 : 409).end();
+    }
     if (path === 'hover/on' || path === 'hover/off') {
       if (visible && clients.size) setHover('web', path === 'hover/on');
       return res.writeHead(204).end();
@@ -398,19 +502,20 @@ export async function activate(ctx) {
   const windowOptions = { url: origin + prefix, width: WIDTH, height: HEIGHT };
   async function reconcile() {
     if (closed) return;
-    if (!rows.length && hoverSource) setHover(hoverSource, false);
-    const wantsPanel = rows.length && useNative();
+    const needed = rows.length > 0 || !!editor;
+    if (!needed && hoverSource) setHover(hoverSource, false);
+    const wantsPanel = useNative() && (needed || shortcut());
     if (!wantsPanel) native.stop();
     if (wantsPanel && (await native.show(payload))) {
       if (visible) await ctx.windows.close();
       visible = false;
       return;
     }
-    if (rows.length && (!visible || (!clients.size && Date.now() >= reconnectAt))) {
+    if (needed && (!visible || (!clients.size && Date.now() >= reconnectAt))) {
       reconnectAt = Date.now() + 15000;
       await ctx.windows.open(windowOptions);
       visible = true;
-    } else if (!rows.length && visible) {
+    } else if (!needed && visible) {
       await ctx.windows.close();
       visible = false;
     }
@@ -445,7 +550,7 @@ export async function activate(ctx) {
     }
   }
   let wakePending = false;
-  ctx.handle('refresh', () => {
+  function wake() {
     if (closed || wakePending) return false;
     wakePending = true;
     operation = operation.then(() => {
@@ -453,7 +558,9 @@ export async function activate(ctx) {
       return refresh(true);
     });
     return true;
-  });
+  }
+  ctx.handle('refresh', wake);
+  ctx.handle('compose', () => compose());
   ctx.handle('opened', (params) => {
     const id = params?.threadId;
     if (typeof id !== 'string' || !id || id.length > 1024 || closed) return false;
@@ -503,6 +610,8 @@ export async function activate(ctx) {
     tracked: trackers.size,
     visible,
     nativePanel: native.ready,
+    composing: !!editor,
+    shortcutReady: !!shortcut() && native.shortcutReady,
     sessions: rows.map((row) => ({
       state: row.state,
       hasAgentIcon: !!icons.get(row.harness?.id),

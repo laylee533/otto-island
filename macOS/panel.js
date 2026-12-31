@@ -1,14 +1,41 @@
 // JavaScript for Automation, hosted by the system /usr/bin/osascript.
-// Only AppKit UI and the parent process's JSON pipes are used.
+// The editor loads the same per-activation loopback page as the standard window.
 ObjC.import('AppKit');
 ObjC.import('QuartzCore');
+ObjC.import('Carbon');
+let shortcut, registration, editor, editorUrl;
+const hotKeyPressed = 6;
+ObjC.registerSubclass({
+  name: 'OttoPanel',
+  superclass: 'NSPanel',
+  methods: {
+    canBecomeKeyWindow: { types: ['bool', []], implementation: () => !!editor },
+  },
+});
 const app = $.NSApplication.sharedApplication;
 app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+// Supply the standard edit actions for the WebKit responder in this menu-less app.
+const menu = $.NSMenu.alloc.initWithTitle('Otto Island');
+const editMenu = $.NSMenu.alloc.initWithTitle('Edit');
+const editItem = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('Edit', $(), '');
+for (const [key, command] of [
+  ['a', 'selectAll:'],
+  ['x', 'cut:'],
+  ['c', 'copy:'],
+  ['v', 'paste:'],
+  ['z', 'undo:'],
+  ['Z', 'redo:'],
+]) {
+  editMenu.addItem($.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(command, command, key));
+}
+editItem.submenu = editMenu;
+menu.addItem(editItem);
+app.mainMenu = menu;
 const input = $.NSFileHandle.fileHandleWithStandardInput;
 const output = $.NSFileHandle.fileHandleWithStandardOutput;
 const center = $.NSNotificationCenter.defaultCenter;
 const rect = $.NSMakeRect;
-const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer(
+const panel = $.OttoPanel.alloc.initWithContentRectStyleMaskBackingDefer(
   rect(0, 0, 316, 30),
   $.NSWindowStyleMaskNonactivatingPanel,
   $.NSBackingStoreBuffered,
@@ -189,6 +216,25 @@ function label(parent, size, weight, rgb, right) {
 function send(value) {
   output.writeData($(JSON.stringify(value) + '\n').dataUsingEncoding($.NSUTF8StringEncoding));
 }
+function setShortcut(value) {
+  if (value === shortcut) return;
+  if (registration) $.UnregisterEventHotKey(registration[0]);
+  shortcut = value;
+  registration = undefined;
+  if (!value) return;
+  const ref = Ref();
+  const modifiers = $.optionKey | (value === 'shiftOption' ? $.shiftKey : 0);
+  const code = $.RegisterEventHotKey(
+    49,
+    modifiers,
+    { signature: 0x4f74746f, id: 1 },
+    $.GetApplicationEventTarget(),
+    0,
+    ref,
+  );
+  if (code === 0) registration = ref;
+  send({ shortcutReady: code === 0 });
+}
 let data,
   expanded = false,
   hovering = false,
@@ -240,6 +286,14 @@ function action(parent, index) {
   parent.addSubview(button);
   return button;
 }
+function writeButton(parent, index) {
+  const button = action(parent, index);
+  button.transparent = false;
+  button.action = 'writeMessage:';
+  button.font = $.NSFont.systemFontOfSizeWeight(12, $.NSFontWeightMedium);
+  button.contentTintColor = color(0xd2d5de);
+  return button;
+}
 const agentImages = new Map();
 function card(index) {
   const view = rounded(list, 0x202329, 14);
@@ -260,7 +314,8 @@ function card(index) {
   const step = label(view, 11, $.NSFontWeightRegular, 0xd2d5de);
   const ratio = label(view, 11, $.NSFontWeightMedium, 0xd2d5de, true);
   const button = action(view, index);
-  return { view, icon, initial, name, badge, text, sub, clock, button, progress, step, ratio };
+  const reply = writeButton(view, index);
+  return { view, icon, initial, name, badge, text, sub, clock, button, reply, progress, step, ratio };
 }
 function elapsed() {
   if (!expanded) return;
@@ -304,7 +359,15 @@ function updateList(width, height) {
     c.ratio.frame = rect(w - 79, 28, 65, 16);
     c.ratio.stringValue = row.plan ? row.plan.done + '/' + row.plan.total : '';
     showPlan(c.progress, row.plan, color(colors[row.state]), 16 + stepWidth, 34, w - 95 - stepWidth);
-    c.sub.frame = rect(14, 8, w - 120, 17);
+    const waiting = row.state === 'waiting';
+    const label = waiting ? (row.tool === 'approval' ? names.review : names.answer) : names.reply;
+    c.reply.title = waiting ? label : '↩';
+    c.reply.toolTip = label;
+    c.reply.font = $.NSFont.systemFontOfSizeWeight(waiting ? 12 : 16, $.NSFontWeightMedium);
+    c.reply.contentTintColor = color(waiting ? colors.waiting : 0xd2d5de);
+    const replyWidth = waiting ? Math.ceil(c.reply.intrinsicContentSize.width) + 10 : 30;
+    c.reply.frame = rect(w - 102 - replyWidth, 4, replyWidth, 25);
+    c.sub.frame = rect(14, 8, w - 120 - replyWidth, 17);
     c.clock.frame = rect(w - 104, 8, 90, 17);
     c.button.frame = rect(0, 0, w, 98);
     c.name.stringValue = row.title || (row.state === 'running' ? names.newChat : names.untitled);
@@ -339,6 +402,10 @@ function updateList(width, height) {
     );
 }
 function layout(animate) {
+  if (editor) {
+    layoutEditor();
+    return;
+  }
   if (!rows.length) return;
   if (closing && !expanded) return;
   if (closing) {
@@ -398,6 +465,9 @@ function layout(animate) {
   body.frame = rect(0, 0, width, height);
   cap.frame = rect(0, height - 16, width, 16);
   header.frame = rect(0, extra, width, bar);
+  composeButton.hidden = !expanded;
+  composeButton.toolTip = names.compose;
+  composeButton.frame = rect(gap ? 46 : 144, extra + (bar - 26) / 2, 30, 26);
   if (expanded) updateList(width, extra);
   else {
     for (const c of cards) {
@@ -419,6 +489,69 @@ function layout(animate) {
   if (resized || motion || !panel.isVisible) resizeMask(width, height, motion ? 0.29 : 0);
   if (!panel.isVisible) panel.orderFrontRegardless;
 }
+function layoutEditor() {
+  const screen = $.NSScreen.screens.firstObject;
+  const screenFrame = screen.frame;
+  const extra = Number(screen.safeAreaInsets.top);
+  const w = 432,
+    editorHeight = data.editorHeight,
+    h = editorHeight + extra;
+  panel.setFrameDisplay(
+    rect(
+      Math.round(screenFrame.origin.x + (screenFrame.size.width - w) / 2),
+      screenFrame.origin.y + screenFrame.size.height - h,
+      w,
+      h,
+    ),
+    false,
+  );
+  body.frame = rect(0, 0, w, h);
+  cap.frame = rect(0, h - 16, w, 16);
+  editor.frame = rect(0, 0, w, editorHeight);
+  resizeMask(w, h, 0);
+}
+function edit(url) {
+  if (editorUrl === url) return;
+  editorUrl = url;
+  if (leave) leave.invalidate;
+  if (closing) closing.invalidate;
+  leave = closing = null;
+  if (timer) timer.invalidate;
+  timer = null;
+  hovering = expanded = false;
+  if (editor) {
+    panel.resignKeyWindow;
+    editor.stopLoading;
+    editor.removeFromSuperview;
+    editor = undefined;
+  }
+  for (const item of [
+    title,
+    count,
+    ...bars,
+    header,
+    composeButton,
+    scroll,
+    summaryPlan.track,
+    summaryPlan.fill,
+  ])
+    item.hidden = true;
+  shine(count, false);
+  if (!url) {
+    for (const item of [count, ...bars, header]) item.hidden = false;
+    return;
+  }
+  ObjC.import('WebKit');
+  const config = $.WKWebViewConfiguration.alloc.init;
+  config.websiteDataStore = $.WKWebsiteDataStore.nonPersistentDataStore;
+  editor = $.WKWebView.alloc.initWithFrameConfiguration(rect(0, 0, 432, data.editorHeight), config);
+  editor.underPageBackgroundColor = color(0x111318);
+  root.addSubview(editor);
+  layoutEditor();
+  panel.makeKeyAndOrderFront(null);
+  panel.makeFirstResponder(editor);
+  editor.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString(url)));
+}
 function receive(snapshot) {
   data = snapshot;
   sessions = data.sessions;
@@ -431,7 +564,24 @@ function receive(snapshot) {
           : 'en'
         : data.language
     ];
+  setShortcut(data.shortcut);
+  edit(data.editor);
   if (!rows.length) {
+    if (editor) return;
+    if (timer) timer.invalidate;
+    timer = null;
+    if (hovering) send({ hovering: false });
+    expanded = hovering = false;
+    if (leave) leave.invalidate;
+    if (closing) closing.invalidate;
+    leave = closing = null;
+    for (const c of cards) {
+      shine(c.text, false);
+      shine(c.badge, false);
+      c.view.removeFromSuperview;
+    }
+    cards = [];
+    shine(count, false);
     panel.orderOut(null);
     return;
   }
@@ -441,6 +591,7 @@ function receive(snapshot) {
     if (data.sound) $.NSSound.soundNamed('Glass').play;
   }
   const previousFocus = focus?.id;
+  if (editor) return;
   focus =
     rows.find((r) => r.id === data.focusId) ||
     rows.find((r) => r.state === 'waiting') ||
@@ -523,7 +674,7 @@ ObjC.registerSubclass({
       types: ['void', ['id']],
       implementation: protect(() => {
         if (leave) leave.invalidate;
-        if (hovering || !sessions.length) return;
+        if (editor || hovering || !sessions.length) return;
         hovering = true;
         send({ hovering: true });
         if (!expanded) rows = sessions;
@@ -535,6 +686,7 @@ ObjC.registerSubclass({
     'mouseExited:': {
       types: ['void', ['id']],
       implementation: protect(() => {
+        if (editor) return;
         if (leave) leave.invalidate;
         if (hovering) {
           hovering = false;
@@ -564,6 +716,20 @@ ObjC.registerSubclass({
         layout();
       }),
     },
+    'writeMessage:': {
+      types: ['void', ['id']],
+      implementation: protect((button) => {
+        const index = Number(button.tag);
+        if (index === -1) {
+          send({ write: {} });
+          return;
+        }
+        const row = rows[index];
+        if (!row) return;
+        if (row.tool === 'approval') handler.openRow(button);
+        else send({ write: { id: row.id } });
+      }),
+    },
     'openRow:': {
       types: ['void', ['id']],
       implementation: protect((button) => {
@@ -580,6 +746,9 @@ ObjC.registerSubclass({
 });
 const handler = $.SessionIslandHandler.alloc.init;
 const header = action(root, -1);
+const composeButton = writeButton(root, -1);
+composeButton.title = '✎';
+composeButton.font = $.NSFont.systemFontOfSizeWeight(17, $.NSFontWeightMedium);
 tracking = $.NSTrackingArea.alloc.initWithRectOptionsOwnerUserInfo(
   rect(0, 0, 0, 0),
   $.NSTrackingMouseEnteredAndExited | $.NSTrackingActiveAlways | $.NSTrackingInVisibleRect,
@@ -600,4 +769,23 @@ center.addObserverSelectorNameObject(
   null,
 );
 input.waitForDataInBackgroundAndNotify;
-app.run;
+// Block in AppKit until the next event. Only Carbon hot keys registered by this
+// process are delivered here. Forward other events through the native responder chain.
+app.finishLaunching;
+while (true) {
+  const event = app.nextEventMatchingMaskUntilDateInModeDequeue(
+    $.NSAnyEventMask,
+    $.NSDate.distantFuture,
+    $.NSDefaultRunLoopMode,
+    true,
+  );
+  if (event.isNil()) continue;
+  if (
+    registration &&
+    Number(event.type) === Number($.NSSystemDefined) &&
+    Number(event.subtype) === hotKeyPressed
+  ) {
+    if (!editor) send({ write: {} });
+    else panel.makeKeyAndOrderFront(null);
+  } else app.sendEvent(event);
+}

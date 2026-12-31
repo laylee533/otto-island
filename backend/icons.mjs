@@ -32,24 +32,29 @@ async function loadIcon(ctx, id) {
 
 export function agentIcons(ctx, changed) {
   const cache = new Map();
+  const loading = new Map();
   const maxPending = 16; // CH's independent Harness metadata IPC limit.
-  let pending = 0;
   return {
     get: (id) => cache.get(id),
+    async ready(id) {
+      this.lookup(id);
+      await loading.get(id);
+      return cache.has(id) && !!cache.get(id);
+    },
     lookup(id) {
       if (!id || !/^[a-z][a-z0-9._-]{0,127}$/.test(id)) return;
       if (cache.has(id)) return cache.get(id) ? id : undefined;
       // Keep the first frame independent of metadata IPC, even after a bulk restore.
-      if (pending >= maxPending) return;
+      if (loading.size >= maxPending) return;
       cache.set(id, null);
-      pending++;
-      loadIcon(ctx, id)
+      const task = loadIcon(ctx, id)
         .then((icon) => cache.set(id, icon))
         .catch(() => cache.set(id, null))
         .finally(() => {
-          pending--;
+          loading.delete(id);
           changed();
         });
+      loading.set(id, task);
     },
   };
 }
