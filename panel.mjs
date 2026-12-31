@@ -14,8 +14,10 @@ let expanded = false,
   hovering = false;
 let lastAlert = 0;
 const cards = new Map();
-let editorUrl;
+let editorUrl,
+  savedScroll = 0;
 function compose(path) {
+  if (editorUrl) return;
   fetch(path, { method: 'POST' })
     .then((response) => {
       if (!response.ok) get('error').hidden = false;
@@ -23,15 +25,18 @@ function compose(path) {
     .catch(() => (get('error').hidden = false));
 }
 get('compose').onclick = () => compose('compose');
-function edit(url, height) {
-  if (editorUrl === url) return;
+function edit(url, height, ready, returning) {
+  if (editorUrl === url) {
+    if (url && ready && !island.classList.contains('editing')) showEditor();
+    return;
+  }
   editorUrl = url;
   clearTimeout(leaveTimer);
   const host = get('editor');
   host.replaceChildren();
   host.hidden = !url;
-  island.classList.toggle('editing', !!url);
   if (url) {
+    savedScroll = list.scrollTop;
     hovering = false;
     stopTimer();
     const frame = document.createElement('iframe');
@@ -40,12 +45,40 @@ function edit(url, height) {
     frame.src = url;
     host.append(frame);
   } else {
-    expand(false);
-    if (island.matches(':hover')) {
-      setHover(true);
+    island.classList.remove('editing');
+    if (returning && rows.length) {
+      hovering = true;
       expand(true);
+      list.scrollTop = savedScroll;
+      if (!island.matches(':hover'))
+        leaveTimer = setTimeout(() => {
+          setHover(false);
+          expand(false);
+        }, 2500);
+    } else {
+      const inside = island.matches(':hover');
+      setHover(inside);
+      expand(inside);
     }
   }
+}
+function showEditor() {
+  const previous = island.offsetHeight;
+  island.classList.add('editing');
+  const frame = get('editor').firstElementChild;
+  frame.contentWindow.focus();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  island.animate([{ height: previous + 'px' }, { height: island.offsetHeight + 'px' }], {
+    duration: 190,
+    easing: 'cubic-bezier(.22,.78,.26,1)',
+  });
+  frame.animate(
+    [
+      { transform: 'translateY(-5px)', opacity: 0.8 },
+      { transform: 'none', opacity: 1 },
+    ],
+    { duration: 160, easing: 'ease-out' },
+  );
 }
 function setText(node, value) {
   if (node.textContent !== value) node.textContent = value;
@@ -165,10 +198,9 @@ function expand(value) {
   clearTimeout(leaveTimer);
   if (value === expanded) return;
   expanded = value;
-  get('compose').hidden = !value;
   island.classList.toggle('expanded', value);
   summary.setAttribute('aria-expanded', String(value));
-  list.inert = !value;
+  get('drawer').inert = !value;
   if (value) {
     showCards();
     list.scrollTop = 0;
@@ -251,6 +283,7 @@ async function chime(state) {
     await audio.close();
   }
 }
+let listRevision;
 function render(data) {
   const language =
     data.language === 'auto' ? (navigator.language.startsWith('zh') ? 'zh' : 'en') : data.language;
@@ -258,7 +291,7 @@ function render(data) {
   document.documentElement.lang = language;
   document.title = words.name;
   get('grip').title = data.docked ? '' : words.grip;
-  get('compose').title = words.compose;
+  setText(get('compose'), words.compose);
   get('compose').setAttribute('aria-label', words.compose);
   setText(get('error'), words.error);
   rows = data.sessions;
@@ -267,7 +300,9 @@ function render(data) {
   focusId = data.focusId;
   island.classList.toggle('mini', !!data.mini && !hovering);
   island.hidden = !rows.length && !data.editor;
-  edit(data.editor, data.editorHeight);
+  const returning = listRevision !== undefined && listRevision !== data.listRevision;
+  listRevision = data.listRevision;
+  edit(data.editor, data.editorHeight, data.editorReady, returning);
   if (!rows.length) {
     if (editorUrl) return;
     setHover(false);

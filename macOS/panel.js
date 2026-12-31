@@ -73,7 +73,7 @@ reveal.anchorPoint = $.CGPointMake(0.5, 1);
 reveal.maskedCorners = $.kCALayerMinXMinYCorner | $.kCALayerMaxXMinYCorner;
 reveal.cornerRadius = 15;
 root.layer.mask = reveal;
-let closing;
+let closing, editorResize;
 
 // The header and clip share a timing curve, including when hover reverses mid-flight.
 const fadeOut = 0.07;
@@ -115,22 +115,22 @@ function resizeMask(width, height, duration) {
       const end = (side * (canvas.width - width)) / 2;
       transition(item.layer, 'transform.translation.x', $(start), $(end), duration, delay);
     }
-    const liveList = scroll.layer.presentationLayer;
+    const liveList = drawer.layer.presentationLayer;
     const opacity = liveList.isNil() || liveList.hidden ? 0 : liveList.opacity;
-    scroll.alphaValue = expanded ? 1 : 0;
+    drawer.alphaValue = expanded ? 1 : 0;
     transition(
-      scroll.layer,
+      drawer.layer,
       'opacity',
       $(opacity),
-      $(scroll.alphaValue),
+      $(drawer.alphaValue),
       expanded ? 0.14 : fadeOut,
       expanded ? 0.06 : 0,
     );
   } else {
     reveal.removeAnimationForKey('bounds.size');
     for (const item of heading) item.layer.removeAnimationForKey('transform.translation.x');
-    scroll.layer.removeAnimationForKey('opacity');
-    scroll.alphaValue = expanded ? 1 : 0;
+    drawer.layer.removeAnimationForKey('opacity');
+    drawer.alphaValue = expanded ? 1 : 0;
   }
   $.CATransaction.commit;
 }
@@ -272,15 +272,19 @@ function showPlan(bar, plan, tint, x, y, width) {
   bar.fill.fillColor = tint;
 }
 const summaryPlan = meter(root);
+const drawer = $.NSView.alloc.initWithFrame(rect(0, 0, 1, 1));
+root.addSubview(drawer);
+const composeHeight = 30;
+const footerHeight = composeHeight + 6;
 const scroll = $.NSScrollView.alloc.initWithFrame(rect(0, 0, 1, 1));
-for (const view of [title, count, ...bars, scroll]) view.wantsLayer = true;
+for (const view of [title, count, ...bars, drawer]) view.wantsLayer = true;
 scroll.drawsBackground = false;
 scroll.hasVerticalScroller = true;
 scroll.autohidesScrollers = true;
 scroll.scrollerStyle = $.NSScrollerStyleOverlay;
 const list = $.NSView.alloc.initWithFrame(rect(0, 0, 1, 1));
 scroll.documentView = list;
-root.addSubview(scroll);
+drawer.addSubview(scroll);
 function action(parent, index) {
   const button = $.NSButton.alloc.initWithFrame(rect(0, 0, 1, 1));
   button.bordered = false;
@@ -341,7 +345,11 @@ function updateList(width, height) {
     : Number(list.frame.size.height) -
       Number(scroll.contentView.bounds.origin.y) -
       Number(scroll.contentView.bounds.size.height);
-  scroll.frame = rect(8, 8, w, height - 8);
+  drawer.frame = rect(0, 0, width, height + footerHeight);
+  scroll.frame = rect(8, 8 + footerHeight, w, height - 8);
+  composeButton.frame = rect(8, 8, w, composeHeight);
+  composeButton.title = '+  ' + names.compose;
+  composeButton.toolTip = names.compose;
   list.frame = rect(0, 0, w, contentHeight);
   while (cards.length > rows.length) cards.pop().view.removeFromSuperview;
   rows.forEach((row, index) => {
@@ -408,7 +416,7 @@ function updateList(width, height) {
 }
 function layout(animate) {
   if (editor) {
-    layoutEditor();
+    if (data.editorReady) layoutEditor();
     return;
   }
   if (!rows.length) return;
@@ -427,7 +435,7 @@ function layout(animate) {
   const gap = Math.max(0, right.origin.x - left.origin.x - left.size.width);
   const small = mini && !expanded;
   const width = expanded ? Math.max(432, gap + 214) : small ? gap + 84 : gap ? gap + 214 : 316;
-  const extra = expanded ? Math.min(4, rows.length) * 103 + 3 : 0;
+  const extra = expanded ? Math.min(4, rows.length) * 103 + 3 + footerHeight : 0;
   const height = bar + extra;
   const motion = animate === true && !reduceMotion() && panel.frame.size.width >= 316;
   if (motion && !expanded) {
@@ -470,10 +478,7 @@ function layout(animate) {
   body.frame = rect(0, 0, width, height);
   cap.frame = rect(0, height - 16, width, 16);
   header.frame = rect(0, extra, width, bar);
-  composeButton.hidden = !expanded;
-  composeButton.toolTip = names.compose;
-  composeButton.frame = rect(gap ? 46 : 144, extra + (bar - 26) / 2, 30, 26);
-  if (expanded) updateList(width, extra);
+  if (expanded) updateList(width, extra - footerHeight);
   else {
     for (const c of cards) {
       shine(c.badge, false);
@@ -482,6 +487,7 @@ function layout(animate) {
     if (timer) timer.invalidate;
     timer = null;
   }
+  drawer.hidden = !expanded;
   scroll.hidden = !expanded;
   const target = rect(
     Math.round(frame.origin.x + (frame.size.width - width) / 2),
@@ -494,36 +500,74 @@ function layout(animate) {
   if (resized || motion || !panel.isVisible) resizeMask(width, height, motion ? 0.29 : 0);
   if (!panel.isVisible) panel.orderFrontRegardless;
 }
-function layoutEditor() {
+function layoutEditor(animate = false) {
+  if (editorResize) editorResize.invalidate;
+  editorResize = null;
   const screen = $.NSScreen.screens.firstObject;
   const screenFrame = screen.frame;
   const extra = Number(screen.safeAreaInsets.top);
   const w = 432,
     editorHeight = data.editorHeight,
     h = editorHeight + extra;
+  const previous = reveal.presentationLayer;
+  const size = previous.isNil() ? reveal.bounds.size : previous.bounds.size;
+  const motion = animate && panel.isVisible && !reduceMotion();
+  const canvasHeight = motion ? Math.max(h, size.height) : h;
   panel.setFrameDisplay(
     rect(
       Math.round(screenFrame.origin.x + (screenFrame.size.width - w) / 2),
-      screenFrame.origin.y + screenFrame.size.height - h,
+      screenFrame.origin.y + screenFrame.size.height - canvasHeight,
       w,
-      h,
+      canvasHeight,
     ),
     false,
   );
-  body.frame = rect(0, 0, w, h);
-  cap.frame = rect(0, h - 16, w, 16);
-  editor.frame = rect(0, 0, w, editorHeight);
+  body.frame = rect(0, 0, w, canvasHeight);
+  cap.frame = rect(0, canvasHeight - 16, w, 16);
+  editor.frame = rect(0, canvasHeight - h, w, editorHeight);
   resizeMask(w, h, 0);
+  if (motion) {
+    transition(
+      reveal,
+      'bounds.size',
+      $.NSValue.valueWithSize(size),
+      $.NSValue.valueWithSize(reveal.bounds.size),
+      0.2,
+    );
+    transition(editor.layer, 'opacity', $(0.8), $(1), 0.15);
+    if (canvasHeight > h)
+      editorResize = $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(
+        0.2,
+        handler,
+        'finishEditResize:',
+        null,
+        false,
+      );
+  }
 }
-function edit(url) {
-  if (editorUrl === url) return;
+function showEditor() {
+  for (const item of [title, count, ...bars, header, drawer, summaryPlan.track, summaryPlan.fill])
+    item.hidden = true;
+  shine(count, false);
+  layoutEditor(true);
+  editor.alphaValue = 1;
+  panel.makeKeyAndOrderFront(null);
+  panel.makeFirstResponder(editor);
+}
+function edit(url, ready, returning) {
+  if (editorUrl === url) {
+    if (editor && ready && editor.alphaValue === 0) showEditor();
+    return;
+  }
   editorUrl = url;
+  if (editorResize) editorResize.invalidate;
+  editorResize = null;
   if (leave) leave.invalidate;
   if (closing) closing.invalidate;
   leave = closing = null;
   if (timer) timer.invalidate;
   timer = null;
-  hovering = expanded = false;
+  hovering = expanded = returning && sessions.length > 0;
   if (editor) {
     panel.makeFirstResponder($());
     panel.resignKeyWindow;
@@ -534,18 +578,6 @@ function edit(url) {
     editor.loadHTMLStringBaseURL('', $());
     editor = undefined;
   }
-  for (const item of [
-    title,
-    count,
-    ...bars,
-    header,
-    composeButton,
-    scroll,
-    summaryPlan.track,
-    summaryPlan.fill,
-  ])
-    item.hidden = true;
-  shine(count, false);
   if (!url) {
     for (const item of [count, ...bars, header]) item.hidden = false;
     return;
@@ -558,13 +590,13 @@ function edit(url) {
     webView.underPageBackgroundColor = color(0x111318);
   }
   editor = webView;
+  editor.alphaValue = 0;
+  editor.frame = rect(0, 0, 432, data.editorHeight);
   root.addSubview(editor);
-  layoutEditor();
-  panel.makeKeyAndOrderFront(null);
-  panel.makeFirstResponder(editor);
   editor.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString(url)));
 }
 function receive(snapshot) {
+  const returning = !!data && snapshot.listRevision !== data.listRevision;
   data = snapshot;
   sessions = data.sessions;
   rows = sessions;
@@ -577,7 +609,7 @@ function receive(snapshot) {
         : data.language
     ];
   setShortcut(data.shortcut);
-  edit(data.editor);
+  edit(data.editor, data.editorReady, returning);
   if (!rows.length) {
     if (editor) return;
     if (timer) timer.invalidate;
@@ -634,6 +666,15 @@ function receive(snapshot) {
     expanded = true;
   }
   layout(animate);
+  if (returning && hovering && !$.NSPointInRect($.NSEvent.mouseLocation, panel.frame)) {
+    leave = $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(
+      2.5,
+      handler,
+      'mouseExited:',
+      null,
+      false,
+    );
+  }
 }
 const partial = $.NSMutableData.data;
 function read() {
@@ -734,9 +775,17 @@ ObjC.registerSubclass({
         layout();
       }),
     },
+    'finishEditResize:': {
+      types: ['void', ['id']],
+      implementation: protect(() => {
+        editorResize = null;
+        if (editor) layoutEditor();
+      }),
+    },
     'writeMessage:': {
       types: ['void', ['id']],
       implementation: protect((button) => {
+        if (editor || !expanded) return;
         const index = Number(button.tag);
         if (index === -1) {
           send({ write: {} });
@@ -751,6 +800,7 @@ ObjC.registerSubclass({
     'openRow:': {
       types: ['void', ['id']],
       implementation: protect((button) => {
+        if (editor) return;
         const index = Number(button.tag);
         const row = index === -1 ? focus : rows[index];
         if (row) send({ open: row.id });
@@ -764,9 +814,12 @@ ObjC.registerSubclass({
 });
 const handler = $.SessionIslandHandler.alloc.init;
 const header = action(root, -1);
-const composeButton = writeButton(root, -1);
-composeButton.title = '✎';
-composeButton.font = $.NSFont.systemFontOfSizeWeight(17, $.NSFontWeightMedium);
+const composeButton = writeButton(drawer, -1);
+composeButton.wantsLayer = true;
+composeButton.layer.cornerRadius = 10;
+composeButton.layer.setValueForKey($.CGColorCreateGenericRGB(0.09, 0.15, 0.14, 1), 'backgroundColor');
+composeButton.contentTintColor = color(0x86e5ce);
+composeButton.font = $.NSFont.systemFontOfSizeWeight(13, $.NSFontWeightMedium);
 tracking = $.NSTrackingArea.alloc.initWithRectOptionsOwnerUserInfo(
   rect(0, 0, 0, 0),
   $.NSTrackingMouseEnteredAndExited | $.NSTrackingActiveAlways | $.NSTrackingInVisibleRect,

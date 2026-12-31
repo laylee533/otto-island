@@ -14,6 +14,7 @@ import { defaults, globalShortcut, parseShortcut } from './shortcuts.mjs';
 const ACTIVE_MS = 1200;
 const IDLE_MS = 3000;
 const RESULT_MS = 12000;
+const EDITOR_LOAD_TIMEOUT_MS = 10000;
 const WIDTH = 432;
 const HEIGHT = 438;
 const active = (row) => row.state === 'running' || row.state === 'waiting';
@@ -54,6 +55,7 @@ export async function activate(ctx) {
   const plans = new Map();
   const icons = agentIcons(ctx, changed);
   let editor;
+  let listRevision = 0;
   const native = createPanel(
     ctx,
     openSession,
@@ -144,10 +146,13 @@ export async function activate(ctx) {
     editor = {
       key,
       id,
+      ready: 0,
       height: mode === 'reply' ? 248 : 370,
       url: origin + prefix + 'compose#' + params,
       request: messages(row, abort.signal),
     };
+    // A failed navigation must not leave hover and subsequent replies locked.
+    editor.loadTimer = setTimeout(closeEditor, EDITOR_LOAD_TIMEOUT_MS);
     setHover('editor', true);
     publish();
     operation = operation.then(reconcile).catch(() => {
@@ -155,9 +160,15 @@ export async function activate(ctx) {
     });
     return true;
   }
-  function closeEditor() {
+  function closeEditor(back = false) {
+    clearTimeout(editor?.loadTimer);
     editor = undefined;
-    setHover('editor', false);
+    if (back && rows.length) {
+      // Keep the list pinned until the pointer leaves the restored panel.
+      setHover(visible ? 'web' : 'native', true);
+      listRevision++;
+      publish();
+    } else setHover('editor', false);
     wake();
   }
   async function editorAction(req, res, action) {
@@ -175,10 +186,18 @@ export async function activate(ctx) {
       }
       const params = JSON.parse(text);
       if (!params || session !== editor || params.key !== session.key) return res.writeHead(403).end();
-      if (session.writing) return res.end(JSON.stringify({ error: 'busy' }));
-      if (action === 'close') {
+      if (action === 'ready') {
+        clearTimeout(session.loadTimer);
+        // A reloaded window needs its own first paint before replacing the list.
+        session.ready++;
         res.end('{}');
-        closeEditor();
+        publish();
+        return;
+      }
+      if (session.writing) return res.end(JSON.stringify({ error: 'busy' }));
+      if (action === 'close' || action === 'back') {
+        res.end('{}');
+        closeEditor(action === 'back' && !!session.id);
         return;
       }
       if (action === 'open' && session.id) {
@@ -303,6 +322,8 @@ export async function activate(ctx) {
       sessions,
       editor: editor?.url,
       editorHeight: editor?.height,
+      editorReady: editor?.ready,
+      listRevision,
       shortcut,
       ...display,
       sound: settings.sound !== false,
@@ -688,6 +709,7 @@ export async function activate(ctx) {
   await operation;
   return async () => {
     closed = true;
+    clearTimeout(editor?.loadTimer);
     clearTimeout(timer);
     clearTimeout(publishTimer);
     view.stop();

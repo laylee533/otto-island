@@ -10,13 +10,14 @@ export const html = `<!doctype html>
   <section id="island" hidden>
     <header>
       <div id="grip"><i></i><i></i><i></i></div>
-      <button id="summary" aria-expanded="false" aria-controls="list">
+      <button id="summary" aria-expanded="false" aria-controls="drawer">
         <span id="caption"><span id="headline"></span><span id="preview"></span><progress id="summaryPlan" hidden></progress></span>
         <span id="count"></span><span id="chevron"></span>
       </button>
-      <button id="compose" hidden>✎</button>
     </header>
-    <div id="drawer"><div id="list" inert></div></div>
+    <div id="drawer" inert>
+      <div class="contents"><div id="list"></div><button id="compose"></button></div>
+    </div>
     <div id="error" role="alert" hidden></div>
     <div id="editor" hidden></div>
   </section>
@@ -36,7 +37,7 @@ export const html = `<!doctype html>
 export const editorHtml = `<!doctype html>
 <html><head><meta charset="utf-8"><title>Otto Island</title><link rel="stylesheet" href="editor.css"></head>
 <body><main>
-  <header><button id="back" hidden>‹</button><div><h1 id="title">Otto Island</h1><p id="detail"></p></div><button id="close">×</button></header>
+  <header><button id="back" hidden></button><div><h1 id="title">Otto Island</h1><p id="detail"></p></div><button id="close">×</button></header>
   <div id="content"></div>
   <footer><p role="status" id="note"></p><div id="actions"></div></footer>
 </main><script type="module" src="editor.mjs"></script></body></html>`;

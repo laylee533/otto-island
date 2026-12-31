@@ -13,15 +13,15 @@ Search for **Otto Island** under **CodexHost Desktop → Plugins**. Top-edge doc
 
 <p align="center"><img src="assets/conversation-en.png" width="928" alt="Adding a two-line follow-up to order search and selecting recipients for a weekly report"></p>
 
-- **Reply to a task.** Click ↩ on a running or completed card. Press Enter for a new line. Send with ⌘ + Enter or Ctrl + Enter. The editor keeps the same recipient even if another session raises an alert. Escape closes the editor and asks before discarding a draft.
-- **Reach a recent session.** Click the pencil on the expanded island or use your shortcut. Search up to 50 recent local sessions by title, project or agent. Enter selects the first match once you finish composing text with an input method.
-- **Choose when to send.** The default, “Queue if busy”, sends immediately when free. Otherwise CH holds the message until the current task and queued follow-ups finish. “Steer now” adjusts the running task. Some agents stop the current task and restart with the new message. If delivery is uncertain, check CH before resending.
+- **Reply to a task.** Click ↩ on a running or completed card. Press Enter for a new line. Send with ⌘ + Enter or Ctrl + Enter. The editor keeps the same recipient even if another session raises an alert. Click Back or press Escape to return to the previous list with your search and scroll position preserved. The editor asks before discarding a draft.
+- **Reach a recent session.** Click **＋ Quick message** below the session list or use your shortcut. Search up to 50 recent local sessions by title, project or agent. Enter selects the first match once you finish composing text with an input method.
+- **Choose when to send.** Click “Queue if busy” below the message to change delivery. Escape dismisses the menu. The default sends immediately when free. Otherwise CH holds the message until the current task and queued follow-ups finish. “Steer now” adjusts the running task. Some agents stop the current task and restart with the new message. If delivery is uncertain, check CH before resending.
 - **Answer questions.** Input requests open the island. Click “Answer” to choose an option, select several or type a response. Submit a group of questions together. Multiple selection depends on the flag supplied by CH. If an agent offers several choices but the island only allows one, use “Open in CH”. The extension checks that the request is still pending before submission.
 - **Review approvals.** Click the approval button to open the original thread in CH, review the action and decide there. Fields marked as secret also stay in CH.
 
 ## Customize quick message shortcuts
 
-Click the pencil, then choose **Quick message → Shortcuts**. Click a binding, press the new combination and choose Save. Escape cancels recording. Disable either shortcut independently or choose Restore defaults and save.
+Choose **＋ Quick message** below the session list, then click **Shortcuts** at the top right. Click a binding, press the new combination and choose Save. Escape cancels recording. Disable either shortcut independently or choose Restore defaults and save.
 
 | Open Quick message | Record a shortcut |
 | --- | --- |

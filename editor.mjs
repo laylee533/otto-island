@@ -31,6 +31,7 @@ const t = zh
       send: '发送',
       queue: '忙时排队',
       steer: '立即调整',
+      delivery: '发送方式',
       warn: '部分 Agent 会停止当前任务，再按新消息执行。',
       placeholder: '输入消息…',
       hint: '⌘ / Ctrl + Enter 发送',
@@ -83,6 +84,7 @@ const t = zh
       send: 'Send',
       queue: 'Queue if busy',
       steer: 'Steer now',
+      delivery: 'Delivery mode',
       warn: 'Some agents stop the current task and restart with your message.',
       placeholder: 'Write a message…',
       hint: '⌘ / Ctrl + Enter to send',
@@ -123,6 +125,8 @@ keyboard.setAttribute('aria-label', t.shortcuts);
 close.before(keyboard);
 close.title = t.close;
 back.title = t.back;
+back.textContent = t.back;
+close.setAttribute('aria-label', t.close);
 let busy = false,
   dirty = false,
   finished = false,
@@ -157,7 +161,7 @@ async function request(action, args = {}) {
   if (data.error) throw new Error(data.error);
   return data;
 }
-function reset(title, detail) {
+function reset(title, detail, goBack) {
   clearTimeout(timer);
   generation++;
   dirty = false;
@@ -165,7 +169,9 @@ function reset(title, detail) {
   confirming = false;
   get('title').textContent = title;
   get('detail').textContent = detail;
-  back.hidden = true;
+  back.hidden = !goBack;
+  back.onclick = goBack ? () => cancel(goBack) : null;
+  close.hidden = !!goBack;
   keyboard.hidden = true;
   content.oninput = null;
   content.replaceChildren();
@@ -173,13 +179,13 @@ function reset(title, detail) {
   status();
   content.scrollTop = 0;
 }
-async function leave() {
+async function leave(action = 'close') {
   clearTimeout(timer);
   try {
-    await request('close');
+    await request(action);
   } catch {
     finished = false;
-    close.disabled = false;
+    close.disabled = back.disabled = false;
     status(t.unavailable, true);
   }
 }
@@ -213,7 +219,10 @@ function cancel(next) {
 close.onclick = () => cancel(leave);
 window.onkeydown = (event) => {
   if (event.isComposing || event.keyCode === 229) return;
-  if (event.key === 'Escape') cancel(leave);
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    if (!event.repeat) (back.hidden ? close : back).click();
+  }
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && submit) {
     event.preventDefault();
     if (!event.repeat) submit.click();
@@ -275,9 +284,7 @@ function icon(row) {
 }
 let searchTerm = '';
 async function shortcuts() {
-  reset(t.shortcuts, t.title);
-  back.hidden = false;
-  back.onclick = () => cancel(start);
+  reset(t.shortcuts, t.title, start);
   const token = generation;
   status(t.loading);
   let result;
@@ -385,7 +392,7 @@ async function shortcuts() {
   update();
 }
 
-function recent(rows) {
+function recent(rows, scrollTop = 0) {
   reset(t.title, t.recent);
   keyboard.hidden = false;
   for (const row of rows)
@@ -408,7 +415,14 @@ function recent(rows) {
     list.replaceChildren();
     for (const row of rows) {
       if (![name(row), context(row)].join(' ').toLowerCase().includes(term)) continue;
-      const entry = button('', () => write(row, rows), 'thread');
+      const entry = button(
+        '',
+        () => {
+          const offset = list.scrollTop;
+          write(row, () => recent(rows, offset));
+        },
+        'thread',
+      );
       const caption = el('span');
       caption.append(el('strong', name(row)), el('small', context(row)));
       const date = new Date(row.updated);
@@ -424,6 +438,7 @@ function recent(rows) {
     if (!list.childElementCount) list.append(el('p', t.empty, 'empty'));
   };
   update();
+  list.scrollTop = scrollTop;
   search.oninput = update;
   search.onkeydown = (event) => {
     if (
@@ -439,26 +454,79 @@ function recent(rows) {
   };
   search.focus();
 }
-function write(row, rows) {
-  reset(name(row), context(row));
-  if (rows) {
-    back.hidden = false;
-    back.onclick = () => cancel(() => recent(rows));
+function deliveryMenu() {
+  const group = el('div', undefined, 'delivery');
+  const menu = el('div', undefined, 'options');
+  menu.id = 'delivery-options';
+  menu.hidden = true;
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', t.delivery);
+  const trigger = button(t.queue, () => toggle(menu.hidden));
+  trigger.value = 'mailbox';
+  trigger.setAttribute('aria-haspopup', 'menu');
+  trigger.setAttribute('aria-controls', menu.id);
+  trigger.setAttribute('aria-expanded', 'false');
+  function toggle(open) {
+    menu.hidden = !open;
+    trigger.setAttribute('aria-expanded', String(open));
+    if (open) menu.querySelector('[aria-checked="true"]').focus();
   }
+  for (const [value, caption] of [
+    ['mailbox', t.queue],
+    ['steer', t.steer],
+  ]) {
+    const item = button(caption, () => {
+      trigger.value = value;
+      trigger.textContent = caption;
+      for (const option of menu.children) option.setAttribute('aria-checked', String(option === item));
+      status(value === 'steer' ? t.warn : t.hint);
+      toggle(false);
+      trigger.focus();
+    });
+    item.setAttribute('role', 'menuitemradio');
+    item.setAttribute('aria-checked', String(value === trigger.value));
+    item.tabIndex = -1;
+    menu.append(item);
+  }
+  group.onkeydown = (event) => {
+    if (event.key === 'Escape' && !menu.hidden) {
+      event.stopPropagation();
+      event.preventDefault();
+      toggle(false);
+      trigger.focus();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (menu.hidden) toggle(true);
+      else
+        (event.target === menu.firstElementChild
+          ? menu.lastElementChild
+          : menu.firstElementChild
+        ).focus();
+    }
+  };
+  group.addEventListener('focusout', (event) => {
+    if (!group.contains(event.relatedTarget)) toggle(false);
+  });
+  // WebKit does not focus a button on pointer down. Keep the menu open through click.
+  group.onmousedown = (event) => event.preventDefault();
+  group.append(trigger, menu);
+  actions.append(group);
+  return trigger;
+}
+
+function write(row, goBack = () => leave('back')) {
+  reset(name(row), context(row), goBack);
   const text = el('textarea');
   text.placeholder = t.placeholder;
-  const select = el('select');
-  select.append(new Option(t.queue, 'mailbox'), new Option(t.steer, 'steer'));
-  select.onchange = () => status(select.value === 'steer' ? t.warn : t.hint);
   content.append(text);
-  actions.append(select);
-  commit(t.send, 'send', () => ({ id: row.id, mode: select.value, text: text.value }));
+  const delivery = deliveryMenu();
+  commit(t.send, 'send', () => ({ id: row.id, mode: delivery.value, text: text.value }));
   text.oninput = () => {
     dirty = !!text.value.trim();
     submit.disabled = !dirty;
   };
   text.oninput();
-  select.onchange();
+  status(t.hint);
   text.focus();
 }
 function promptField(field, index) {
@@ -509,7 +577,7 @@ function promptField(field, index) {
   };
 }
 async function questions(row) {
-  reset(name(row), context(row));
+  reset(name(row), context(row), () => leave('back'));
   const token = generation;
   status(t.loading);
   const reload = button(t.retry, () => cancel(() => questions(row)));
@@ -564,7 +632,7 @@ async function questions(row) {
   }
 }
 async function start() {
-  reset(t.title, '');
+  reset(t.title, '', mode === 'recent' ? undefined : () => leave('back'));
   const token = generation;
   keyboard.hidden = mode !== 'recent';
   status(t.loading);
@@ -580,4 +648,7 @@ async function start() {
     actions.append(button(t.retry, start));
   }
 }
-start();
+// Keep the previous screen visible until the reply is ready for input.
+const startup = start();
+if (mode === 'reply') await startup;
+await request('ready').catch(() => status(t.unavailable, true));

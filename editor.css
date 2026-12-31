@@ -1,6 +1,9 @@
 * {
   box-sizing: border-box;
 }
+[hidden] {
+  display: none !important;
+}
 :root {
   color-scheme: dark;
   --green: #6ae1c4;
@@ -76,14 +79,12 @@ small {
 }
 button,
 textarea,
-select,
 input {
   font: inherit;
   color: inherit;
   accent-color: var(--green);
 }
-button,
-select {
+button {
   border: 0;
   border-radius: 9px;
   background: #24272e;
@@ -91,7 +92,6 @@ select {
   padding: 8px 12px;
 }
 button:hover,
-select:hover,
 .thread:hover,
 label:hover {
   background: #30353d;
@@ -102,8 +102,7 @@ button:disabled {
 }
 button:focus-visible,
 input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
+textarea:focus-visible {
   outline: 1px solid var(--green);
   outline-offset: -2px;
 }
@@ -114,11 +113,27 @@ header button {
   padding: 3px;
   color: #c0c7d0;
 }
-.keyboard {
+.keyboard,
+#back {
   width: auto;
   padding: 3px 10px;
   font-size: 12px;
   font-weight: 500;
+}
+#back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #e2e6eb;
+}
+#back::before,
+.delivery > button::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-left: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
 }
 .shortcut {
   display: grid;
@@ -272,8 +287,57 @@ footer:has(#note:empty):has(#actions:empty) {
 #actions {
   justify-content: space-between;
 }
-#actions button:last-child {
+#actions > button:last-child {
   margin-left: auto;
+}
+.delivery {
+  position: relative;
+}
+.delivery > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 34px;
+  padding: 0 14px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.delivery > button::after {
+  color: var(--grey);
+  transform: rotate(135deg) translate(1px, -1px);
+}
+.delivery > button[aria-expanded='true'] {
+  color: var(--green);
+  background: #1c3532;
+  box-shadow: inset 0 0 0 1px #4d9c8c;
+}
+.options {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 0;
+  min-width: 150px;
+  width: max-content;
+  padding: 5px;
+  background: #24272e;
+  border: 1px solid #40454e;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px #0006;
+}
+.options button {
+  display: flex;
+  width: 100%;
+  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 10px;
+  border-radius: 7px;
+}
+.options [aria-checked='true'] {
+  color: var(--green);
+  background: #1c3532;
+}
+.options [aria-checked='true']::after {
+  content: '✓';
 }
 .primary {
   background: var(--green);
@@ -283,15 +347,4 @@ footer:has(#note:empty):has(#actions:empty) {
 }
 .primary:hover {
   background: #9fefdc;
-}
-@media (prefers-reduced-motion: no-preference) {
-  main {
-    animation: appear 0.16s ease-out;
-  }
-  @keyframes appear {
-    from {
-      opacity: 0.4;
-      transform: translateY(-4px);
-    }
-  }
 }
