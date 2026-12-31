@@ -16,7 +16,13 @@ Starting with v1.3.0, the ZIP includes a native macOS panel, enabled by default.
 
 **Catch replies even when a task finishes in a second.** Some sessions return an answer before the first progress update. With previews enabled, the panel keeps the last progress text and tries to retrieve the final answer. Hover to read the excerpt, which stays for about 12 seconds after it arrives. Fast replies were verified with DeepSeek Harness. Live progress during a turn comes from local Codex records.
 
-Turn off **Use the macOS top-edge panel** for the draggable standard window. The extension also uses that window on other systems or if the native panel fails to start.
+## Windows docking and session switching · v1.4.0
+
+On Windows, the transparent CH window docks at the screen’s top edge. The compact view measures 286 × 30 logical pixels. Hover for details. A taskbar placed at the top can overlap the island. Turn off **Dock to the top edge on macOS and Windows** for the draggable standard window. Linux and macOS installations where the native panel fails to launch also use the standard window.
+
+Open a completed local session in CH or click its card to dismiss it. Session IDs keep identically named tasks separate. If you stay in the same thread as a reply arrives, you still get a brief preview. Running tasks and pending decisions remain visible.
+
+Expansion takes about 290 ms and collapse about 210 ms. A moving highlight crosses running labels and stops when the task ends. System reduced motion disables both effects.
 
 ## Standard window
 
@@ -46,21 +52,21 @@ Requires the CodexHost desktop shell with managed extension windows and the acti
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| Use the macOS top-edge panel | On | Shows the panel in the menu bar and releases its process when idle |
+| Dock to the top edge on macOS and Windows | On | Uses an on-demand native panel on macOS and a compact CH window on Windows |
 | Play short alerts | On | Plays a macOS sound or a Web Audio chime for new host notifications |
 | Show local progress and reply previews | On | Shows progress, activity, elapsed time and replies. Turn off to use the host activity summary alone |
 | Panel language | System | Choose English or Simplified Chinese. Session text stays in its original language |
 
-## Performance · v1.3.0
+## Performance · v1.4.0
 
-Apple M4, 24 GiB RAM, macOS 27.3, CodexHost 0.70.0. The collapsed panel measured 30 points high at Y = 0 on an external primary display. With one real session running, we sampled the two processes below once per second for 32.08 seconds. CPU is relative to one logical core and RSS includes shared pages. The main CH window, GPU and any short-lived result lookup are outside this sample.
+Apple M4, 24 GiB RAM, macOS 27.3, CodexHost 0.70.0. The collapsed panel measured 30 points high at Y = 0 on an external primary display. With one real session running, we sampled the two processes below once per second for 31.74 seconds. CPU is relative to one logical core and RSS includes shared pages. The main CH window, GPU and any short-lived result lookup are outside this sample.
 
 | Process | Mean CPU | Mean RSS |
 | --- | ---: | ---: |
-| Backend | 0.062% | 55.5 MiB |
-| macOS panel | 0.062% | 40.8 MiB |
+| Backend | 0.063% | 51.7 MiB |
+| macOS panel | 0.063% | 32.4 MiB |
 
-In a separate 30-second run, eight simulated sessions each wrote two updates per second. The first card of the expanded standard window in headless Chrome registered **60 of 60** changes. Median latency from a write to an already watched file to the DOM update was **154 ms**, with **156 ms at P95** and zero main-thread tasks over 50 ms. Session discovery and completed-reply retrieval take additional time. A built-in notched display as the primary screen still needs device testing.
+In a separate 30-second run, eight simulated sessions each wrote two updates per second. The first card of the expanded standard window in headless Chrome registered **60 of 60** changes. Median latency from a write to an already watched file to the DOM update was **154 ms**, with **157 ms at P95** and zero main-thread tasks over 50 ms. Session discovery and completed-reply retrieval take additional time. A Chromium simulation on macOS exercised the Windows code path at 150% scaling, including moving a saved window to Y = 0, hover, navigation and undocking. Windows taskbar stacking, mixed-DPI monitors and a built-in notched primary display still need device testing.
 
 ## Standard window performance baseline · v1.1.0
 
@@ -76,9 +82,11 @@ The load test appended two progress updates per second to each of eight temporar
 
 - Activity checks run every 3 s while idle and every 1.2 s while active. The backend releases file watchers when work ends and closes the window once results expire.
 - File reads and concurrent updates are batched. The elapsed timer stops while collapsed. Expanded cards are reused across updates to preserve scroll position.
-- Brief animations run on expansion and alerts. The panel honors reduced motion.
+- The macOS panel uses Core Animation for resizing and highlights. The standard window uses CSS animations.
 
 ## Local data and compatibility
+
+The CH web shell reports active session changes. The Desktop renderer observes the active marker on local sidebar rows. On foreground navigation, only the thread ID is sent to the local extension backend to dismiss the matching completion card. Dismissal affects the island alone.
 
 CodexHost provides session titles, state and notification records in an activity snapshot of up to 32 sessions. With previews enabled, the extension uses the local Codex index in read-only mode to resolve active IDs to JSONL files under the sessions directory. It starts with the most recent 2 MiB per file and follows appends. The extension supports resumed threads with dual-ID filenames. When the turn starts before the initial read window, the plugin also looks up the start time and latest progress in the local thread_history index. The window receives assistant progress excerpts of up to 320 characters, tool categories and available timing data. Previews can include project information. You can turn them off before screen sharing. Titles remain visible.
 

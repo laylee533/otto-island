@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "ch-progress-island",
   "name": { "en": "Session Island", "zh-CN": "会话岛" },
-  "version": "1.3.0",
+  "version": "1.4.0",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/ch-progress-island",
   "description": {
@@ -10,8 +10,8 @@
     "zh-CN": "在桌面浮窗里查看本机任务，悬停阅读 Codex 实时进度，优先处理等待审批和回答的会话，点击卡片直达原会话。"
   },
   "details": {
-    "en": "Hover to expand and click to reopen a thread. Includes a macOS AppKit panel run by the system JavaScript runtime. The standard draggable window is also available. Previews read local Codex progress and request completed replies through the CodexHost CLI. Disable previews to use only the activity summary.",
-    "zh-CN": "悬停展开，点击直达会话。内置 macOS 原生贴顶面板，由系统 JavaScript 运行时按需启动。可切回标准拖动浮窗。预览读取本机 Codex 进度，并通过 CH 命令行读取已完成会话的回复摘要。关闭预览后仅使用活动摘要。"
+    "en": "Dock at the top on macOS or Windows. Hover to see progress. Opening a completed session dismisses its card. Includes a macOS AppKit panel hosted by the system JavaScript runtime. Previews use local Codex progress and the CodexHost CLI for missing replies. Disable previews to use activity summaries only.",
+    "zh-CN": "macOS 和 Windows 支持贴顶显示，悬停展开进度，在 CH 打开已完成的会话后自动移除对应卡片。macOS 通过系统 JavaScript 运行时按需启动 AppKit 面板。预览读取本机 Codex 进度，缺少回复时通过 CH 命令行补读。关闭预览后仅使用活动摘要。"
   },
   "categories": ["workflow", "interface"],
   "icon": "assets/icon.png",
@@ -21,7 +21,7 @@
       "key": "topEdge",
       "type": "boolean",
       "default": true,
-      "label": { "en": "Use the macOS top-edge panel", "zh-CN": "使用 macOS 原生贴顶面板" }
+      "label": { "en": "Dock to the top edge on macOS and Windows", "zh-CN": "在 macOS 和 Windows 贴顶显示" }
     },
     {
       "key": "sound",
@@ -47,5 +47,7 @@
       ]
     }
   ],
+  "desktop": { "apiVersion": 1, "script": "desktop.js" },
+  "web": { "apiVersion": 1, "entry": "web/session.mjs" },
   "backend": { "apiVersion": 1, "entry": "backend.mjs" }
 }

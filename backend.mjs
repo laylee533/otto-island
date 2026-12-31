@@ -42,9 +42,30 @@ export async function activate(ctx) {
     nextSettings = 0,
     reconnectAt = 0;
   let operation = Promise.resolve();
-  const native = createPanel(ctx, (id) => rows.some((row) => row.threadId === id));
+  const native = createPanel(ctx, openSession);
+  const dockWindows = () => process.platform === 'win32' && settings.topEdge !== false;
+  const useNative = () => process.platform === 'darwin' && settings.topEdge !== false;
   const abort = new AbortController();
   let reading = 0;
+
+  function dismiss(row) {
+    if (closed || row?.state !== 'completed' || finished.get(row.threadId) !== row) return;
+    finished.delete(row.threadId);
+    rows = rows.filter((item) => item !== row);
+    publish();
+    if (!rows.length) {
+      operation = operation.then(reconcile).catch(() => {
+        readError = true;
+      });
+    }
+  }
+
+  async function openSession(id) {
+    const row = rows.find((item) => item.threadId === id);
+    if (!row) return;
+    await ctx.windows.showHost('/?session=' + encodeURIComponent(id));
+    dismiss(row);
+  }
 
   function loadResults() {
     if (closed || settings.preview === false) return;
@@ -94,12 +115,13 @@ export async function activate(ctx) {
       sessions,
       sound: settings.sound !== false,
       language: settings.language || 'auto',
+      docked: dockWindows(),
       place,
     });
     if (next === payload) return;
     payload = next;
     updates++;
-    if (rows.length && settings.topEdge !== false) native.update(payload);
+    if (rows.length && useNative()) native.update(payload);
     for (const client of clients) client.write('data: ' + payload + '\n\n');
   }
   function changed() {
@@ -127,7 +149,7 @@ export async function activate(ctx) {
   }
 
   let lastScan = 0;
-  function update(snapshot, now) {
+  function update(snapshot, now, openedId) {
     const initial = epoch !== snapshot.epoch;
     const current = new Map(snapshot.sessions.map((s) => [s.threadId, s]));
     // Seed a cursor on startup. An epoch change invalidates the old notification history.
@@ -206,7 +228,9 @@ export async function activate(ctx) {
       if (settings.preview === false || !current.has(id) || !active(current.get(id))) remove(id);
     }
     for (const id of retry.keys()) if (!current.has(id) || !active(current.get(id))) retry.delete(id);
-    for (const [id, row] of finished) if (row.expires <= now) finished.delete(id);
+    for (const [id, row] of finished) {
+      if (row.expires <= now || (id === openedId && row.state === 'completed')) finished.delete(id);
+    }
     previous = current;
     if (settings.preview === false) for (const row of finished.values()) row.preview = '';
     rows = [...running, ...finished.values()];
@@ -246,7 +270,7 @@ export async function activate(ctx) {
       const row = rows.find((s) => encodeURIComponent(s.threadId) === path.slice(5));
       if (!row) return res.writeHead(404).end();
       try {
-        await ctx.windows.showHost('/?session=' + encodeURIComponent(row.threadId));
+        await openSession(row.threadId);
         return res.writeHead(204).end();
       } catch {
         return res.writeHead(503).end();
@@ -265,7 +289,7 @@ export async function activate(ctx) {
           const pos = {
             version: 2,
             x: Math.round((Number(match[1]) - WIDTH) / 2),
-            y: Number(match[2]),
+            y: dockWindows() ? 0 : Number(match[2]),
           };
           await writeFile(positionFile, JSON.stringify(pos), { mode: 0o600 });
           publish();
@@ -283,7 +307,7 @@ export async function activate(ctx) {
   const windowOptions = { url: origin + prefix, width: WIDTH, height: HEIGHT };
   async function reconcile() {
     if (closed) return;
-    const wantsPanel = rows.length && settings.topEdge !== false;
+    const wantsPanel = rows.length && useNative();
     if (!wantsPanel) native.stop();
     if (wantsPanel && (await native.show(payload))) {
       if (visible) await ctx.windows.close();
@@ -304,7 +328,9 @@ export async function activate(ctx) {
     try {
       const now = Date.now();
       if (now >= nextSettings) {
+        const wasDocked = dockWindows();
         settings = await ctx.readSettings();
+        if (dockWindows() && (!nextSettings || !wasDocked)) place = true;
         nextSettings = now + 5000;
       }
       const snapshot = await ctx.activity.read();
@@ -325,6 +351,28 @@ export async function activate(ctx) {
         );
     }
   }
+  ctx.handle('opened', (params) => {
+    const id = params?.threadId;
+    if (typeof id !== 'string' || !id || id.length > 1024 || closed) return false;
+    const row = finished.get(id);
+    if (row) {
+      dismiss(row);
+      return row.state === 'completed';
+    }
+    // The host may already have the completion, ahead of our next scheduled read.
+    operation = operation
+      .then(async () => {
+        if (closed) return;
+        const snapshot = await ctx.activity.read();
+        if (closed) return;
+        update(snapshot, Date.now(), id);
+        await reconcile();
+      })
+      .catch(() => {
+        readError = true;
+      });
+    return true;
+  });
   ctx.handle('status', () => ({
     readError,
     updates,

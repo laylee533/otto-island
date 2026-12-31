@@ -14,7 +14,7 @@ export const html = `<!doctype html>
         <span id="count"></span><span id="chevron"></span>
       </button>
     </header>
-    <div id="list" inert></div>
+    <div id="drawer"><div id="list" inert></div></div>
     <div id="error" role="alert" hidden></div>
   </section>
   <template id="card">

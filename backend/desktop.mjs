@@ -8,13 +8,16 @@ import { preview } from '../progress.mjs';
 import { strings } from '../strings.mjs';
 
 const run = promisify(execFile);
+const windows = process.platform === 'win32';
+const localApps = process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local');
 const cli =
   [
     process.env.CODEXHOST_CLI_PATH,
-    join(homedir(), '.local/bin/codexhost'),
-    '/Applications/codexhost.app/Contents/MacOS/codexhost',
-  ].find((file) => file && existsSync(file)) ||
-  (process.platform === 'win32' ? 'codexhost.exe' : 'codexhost');
+    windows
+      ? join(localApps, 'Programs', 'codexhost', 'bin', 'codexhost.exe')
+      : join(homedir(), '.local/bin/codexhost'),
+    process.platform === 'darwin' && '/Applications/codexhost.app/Contents/MacOS/codexhost',
+  ].find((file) => file && existsSync(file)) || (windows ? 'codexhost.exe' : 'codexhost');
 
 // The latest turn is the only result accessible via the local read command.
 export async function readResult(id, turnId, signal) {
@@ -46,7 +49,7 @@ export async function readResult(id, turnId, signal) {
 
 // One system AppKit process per active window. The child sees only the display
 // payload. It exits on EOF even if the extension backend is killed abruptly.
-export function createPanel(ctx, isVisible) {
+export function createPanel(ctx, openSession) {
   let child,
     ready = false,
     retryAt = 0;
@@ -110,10 +113,7 @@ export function createPanel(ctx, isVisible) {
               ready = true;
               resolve(true);
             }
-            if (open && isVisible(open))
-              ctx.windows
-                .showHost('/?session=' + encodeURIComponent(open))
-                .catch(() => console.warn('Could not open session'));
+            if (open) openSession(open).catch(() => console.warn('Could not open session'));
           } catch {
             return failed();
           }

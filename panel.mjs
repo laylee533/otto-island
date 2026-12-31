@@ -140,7 +140,7 @@ function render(data) {
   words = strings[language] || strings.en;
   document.documentElement.lang = language;
   document.title = words.name;
-  get('grip').title = words.grip;
+  get('grip').title = data.docked ? '' : words.grip;
   setText(get('error'), words.error);
   rows = data.sessions;
   island.hidden = !rows.length;
@@ -177,7 +177,7 @@ island.onmouseleave = () => {
 };
 summary.onclick = () => expand(!expanded);
 get('grip').onpointerdown = (e) => {
-  if (e.button === 0 && bridge) {
+  if (e.button === 0 && bridge && !island.classList.contains('docked')) {
     island.classList.add('detached');
     bridge.startDragging();
   }
@@ -188,14 +188,22 @@ window.onkeydown = (e) => {
 const events = new EventSource('events');
 events.onmessage = async (e) => {
   const data = JSON.parse(e.data);
+  island.classList.toggle('docked', data.docked);
   if (data.place && bridge) {
-    const top = Math.max(0, screen.availTop || 0);
-    const ok = await fetch('place/' + screen.width + '/' + top, { method: 'POST' })
-      .then((r) => r.ok)
-      .catch(() => false);
+    const top = data.docked ? 0 : Math.max(0, screen.availTop || 0);
+    const alreadyDocked =
+      data.docked &&
+      window.screenY === 0 &&
+      window.screenX === Math.round((screen.width - window.innerWidth) / 2);
+    const ok =
+      !alreadyDocked &&
+      (await fetch('place/' + screen.width + '/' + top, { method: 'POST' })
+        .then((r) => r.ok)
+        .catch(() => false));
     if (ok) return;
   }
-  if (bridge) island.classList.toggle('detached', window.screenY > (screen.availTop || 0) + 6);
+  if (bridge)
+    island.classList.toggle('detached', !data.docked && window.screenY > (screen.availTop || 0) + 6);
   render(data);
 };
 events.onerror = () => {

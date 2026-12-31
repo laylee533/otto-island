@@ -1,6 +1,7 @@
 // JavaScript for Automation, hosted by the system /usr/bin/osascript.
 // Only AppKit UI and the parent process's JSON pipes are used.
 ObjC.import('AppKit');
+ObjC.import('QuartzCore');
 const app = $.NSApplication.sharedApplication;
 app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
 const input = $.NSFileHandle.fileHandleWithStandardInput;
@@ -28,6 +29,64 @@ panel.acceptsMouseMovedEvents = true;
 panel.movable = false;
 panel.releasedWhenClosed = false;
 const root = panel.contentView;
+root.wantsLayer = true;
+const reduceMotion = () => $.NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+// Bridge CGColor as an object so JXA preserves it inside the layer's NSArray.
+ObjC.bindFunction('CGColorCreateGenericRGB', ['id', ['double', 'double', 'double', 'double']]);
+const black = $.CGColorCreateGenericRGB(0, 0, 0, 1);
+const dim = $.CGColorCreateGenericRGB(0, 0, 0, 0.72);
+const gradient = $.NSMutableArray.array;
+gradient.addObject(dim);
+gradient.addObject(black);
+gradient.addObject(dim);
+const reveal = $.CALayer.layer;
+reveal.setValueForKey(black, 'backgroundColor');
+reveal.anchorPoint = $.CGPointMake(0.5, 1);
+reveal.maskedCorners = $.kCALayerMinXMinYCorner | $.kCALayerMaxXMinYCorner;
+reveal.cornerRadius = 15;
+root.layer.mask = reveal;
+let closing;
+
+// Animate only the clipping boundary. The text stays at native resolution throughout.
+function resizeMask(width, height, duration) {
+  const live = reveal.presentationLayer;
+  const previous = live.isNil() ? reveal.bounds.size : live.bounds.size;
+  $.CATransaction.begin;
+  $.CATransaction.setDisableActions(true);
+  reveal.position = $.CGPointMake(root.bounds.size.width / 2, root.bounds.size.height);
+  reveal.bounds = rect(0, 0, width, height);
+  if (duration) {
+    const resize = $.CABasicAnimation.animationWithKeyPath('bounds.size');
+    resize.fromValue = $.NSValue.valueWithSize(previous);
+    resize.duration = duration;
+    resize.timingFunction = $.CAMediaTimingFunction.functionWithControlPoints(0.19, 0.85, 0.26, 1);
+    reveal.addAnimationForKey(resize, 'resize');
+  } else reveal.removeAnimationForKey('resize');
+  $.CATransaction.commit;
+}
+
+// Core Animation moves the highlight across the glyphs without a JS frame loop.
+function shine(label, running) {
+  if (!label.wantsLayer) label.wantsLayer = true;
+  if (!running || reduceMotion()) {
+    label.layer.mask = $();
+    return;
+  }
+  const existing = label.layer.mask;
+  if (!existing.isNil() && $.NSEqualRects(existing.frame, label.bounds)) return;
+  const mask = $.CAGradientLayer.layer;
+  mask.frame = label.bounds;
+  mask.colors = gradient;
+  mask.startPoint = $.CGPointMake(0, 0.5);
+  mask.endPoint = $.CGPointMake(1, 0.5);
+  const sweep = $.CABasicAnimation.animationWithKeyPath('locations');
+  sweep.fromValue = $([-0.6, -0.3, 0]);
+  sweep.toValue = $([1.8, 2.1, 2.4]);
+  sweep.duration = 2.6;
+  sweep.repeatCount = 1e9;
+  mask.addAnimationForKey(sweep, 'shine');
+  label.layer.mask = mask;
+}
 const colors = {
   running: 0x68e3c3,
   waiting: 0xffbf68,
@@ -146,6 +205,7 @@ function updateList(width, height) {
     c.name.stringValue = row.title || names.untitled;
     c.badge.stringValue = names[row.state];
     c.badge.textColor = color(colors[row.state]);
+    shine(c.badge, row.state === 'running');
     c.text.stringValue = row.progress || '';
     c.button.toolTip = row.progress || row.title || '';
     c.sub.stringValue = row.state === 'waiting' ? names.answer : names[row.tool] || names.open;
@@ -163,8 +223,13 @@ function updateList(width, height) {
       true,
     );
 }
-function layout() {
+function layout(animate) {
   if (!rows.length) return;
+  if (closing && !expanded) return;
+  if (closing) {
+    closing.invalidate;
+    closing = null;
+  }
   const screen = $.NSScreen.screens.firstObject;
   const frame = screen.frame,
     area = screen.visibleFrame;
@@ -176,6 +241,18 @@ function layout() {
   const width = expanded ? Math.max(432, gap + 214) : gap ? gap + 214 : 316;
   const extra = expanded ? Math.min(4, rows.length) * 103 + 3 : 0;
   const height = bar + extra;
+  const motion = animate === true && !reduceMotion();
+  if (motion && !expanded) {
+    resizeMask(width, height, 0.21);
+    closing = $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(
+      0.21,
+      handler,
+      'finishClose:',
+      null,
+      false,
+    );
+    return;
+  }
   const waiting = rows.filter((row) => row.state === 'waiting').length;
   const running = rows.filter((row) => row.state === 'running').length;
   const summary = [];
@@ -187,6 +264,7 @@ function layout() {
   count.textColor = tint;
   const countWidth = Math.ceil(count.intrinsicContentSize.width) + 12;
   count.frame = rect(width - countWidth - 17, extra + Math.round((bar - 16) / 2), countWidth, 16);
+  shine(count, focus.state === 'running');
   title.hidden = gap > 0;
   title.stringValue = expanded ? names.name : focus.title || names.untitled;
   title.frame = rect(40, extra + Math.round((bar - 18) / 2), width - countWidth - 66, 18);
@@ -200,8 +278,9 @@ function layout() {
   header.frame = rect(0, extra, width, bar);
   scroll.hidden = !expanded;
   if (expanded) updateList(width, extra);
-  else if (timer) {
-    timer.invalidate;
+  else {
+    for (const c of cards) shine(c.badge, false);
+    if (timer) timer.invalidate;
     timer = null;
   }
   const target = rect(
@@ -210,7 +289,9 @@ function layout() {
     width,
     height,
   );
-  if (!$.NSEqualRects(panel.frame, target)) panel.setFrameDisplay(target, true);
+  const resized = !$.NSEqualRects(panel.frame, target);
+  if (resized) panel.setFrameDisplay(target, false);
+  if (resized || motion || !panel.isVisible) resizeMask(width, height, motion ? 0.29 : 0);
   if (!panel.isVisible) panel.orderFrontRegardless;
 }
 function receive(snapshot) {
@@ -280,7 +361,7 @@ ObjC.registerSubclass({
         if (leave) leave.invalidate;
         if (!expanded && rows.length) {
           expanded = true;
-          layout();
+          layout(true);
         }
       }),
     },
@@ -300,7 +381,15 @@ ObjC.registerSubclass({
     'collapse:': {
       types: ['void', ['id']],
       implementation: protect(() => {
+        if (!expanded) return;
         expanded = false;
+        layout(true);
+      }),
+    },
+    'finishClose:': {
+      types: ['void', ['id']],
+      implementation: protect(() => {
+        closing = null;
         layout();
       }),
     },
@@ -310,8 +399,10 @@ ObjC.registerSubclass({
         const index = Number(button.tag);
         const row = index === -1 ? focus : rows[index];
         if (row) send({ open: row.id });
-        expanded = false;
-        layout();
+        if (expanded) {
+          expanded = false;
+          layout(true);
+        }
       }),
     },
   },
