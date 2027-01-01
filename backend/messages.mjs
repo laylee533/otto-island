@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { hostCommand } from './desktop.mjs';
@@ -169,7 +169,7 @@ function preferenceId(model) {
   return model.id;
 }
 
-async function inspectAgent(id, saved, signal) {
+async function inspectAgent(id, saved, signal, local) {
   const result = await hostCommand(['harness', 'inspect', id], signal);
   const { status, catalog, capabilities } = result.inspection;
   if (result.harnessId !== id || status !== 'ready') problem('agentMissing');
@@ -187,16 +187,19 @@ async function inspectAgent(id, saved, signal) {
       models.push({ id: model.fastModel.id, label: model.label + ' · Fast', thinking });
   }
   const preferred = selectModel && preferenceId(saved?.model);
+  const remembered = selectModel ? models.find((item) => item.id === local?.model) : undefined;
   const model =
+    remembered ??
     models.find((item) => item.id === preferred) ??
     models.find((item) => item.id === catalog.defaultModel?.id);
+  const level = local && (remembered || !selectModel) ? local.thinking : saved?.thinkingOptionId;
   return {
     models,
     selectModel,
     model: model?.id,
     thinkingOptions: selectThinkingOption ? catalog.thinkingOptions : [],
     defaultThinking: catalog.defaultThinkingOptionId,
-    thinking: model?.thinking.includes(saved?.thinkingOptionId) ? saved.thinkingOptionId : undefined,
+    thinking: model?.thinking.includes(level) ? level : undefined,
   };
 }
 
@@ -212,11 +215,52 @@ function configurationArgs(catalog, { model, thinking }) {
   return args;
 }
 
-// Keep agent discovery and validation local to the open draft.
-function newSession(signal) {
+async function readChoices(path) {
+  if (!path) return {};
+  try {
+    const data = JSON.parse(await readFile(path, 'utf8'));
+    if (
+      validAgent(data?.lastHarness) &&
+      data.byHarness &&
+      typeof data.byHarness === 'object' &&
+      !Array.isArray(data.byHarness)
+    )
+      return data;
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn('Otto Island could not read session preferences');
+  }
+  return {};
+}
+
+// Save only catalog IDs. A partial write must not replace the last usable choices.
+async function remember(path, local, { harnessId, model, thinking }) {
+  const previous = local.byHarness?.[harnessId];
+  if (
+    !path ||
+    (local.lastHarness === harnessId && previous?.model === model && previous?.thinking === thinking)
+  )
+    return;
+  const next = {
+    lastHarness: harnessId,
+    byHarness: { ...local.byHarness, [harnessId]: { model, thinking } },
+  };
+  const temp = path + '.' + randomUUID();
+  try {
+    await writeFile(temp, JSON.stringify(next), { mode: 0o600, flag: 'wx' });
+    await rename(temp, path);
+    Object.assign(local, next);
+  } catch {
+    await rm(temp, { force: true }).catch(() => {});
+    problem('saveFailed');
+  }
+}
+
+function newSession(signal, dataDir) {
+  const path = dataDir && join(dataDir, 'session-preferences.json');
   const requestId = randomUUID();
   const catalogs = new Map();
   let preferences,
+    local,
     agents,
     cwd,
     submitted = false;
@@ -225,7 +269,8 @@ function newSession(signal) {
     if (action === 'new') {
       preferences ??=
         (await hostSettings('harness-preferences-v1.json')).scopes?.external?.newThread ?? {};
-      const harnessId = preferences.lastHarness ?? 'codex';
+      local ??= await readChoices(path);
+      const harnessId = local.lastHarness ?? preferences.lastHarness ?? 'codex';
       if (!validAgent(harnessId)) problem('unavailable');
       agents ??= new Set([harnessId]);
       return { harnessId };
@@ -234,7 +279,10 @@ function newSession(signal) {
     if (action === 'agents') {
       const { harnesses } = await hostCommand(['harness', 'list'], signal);
       // Put previously configured agents first without probing every adapter.
-      const configured = (id) => id === 'codex' || Object.hasOwn(preferences.byHarness ?? {}, id);
+      const configured = (id) =>
+        id === 'codex' ||
+        Object.hasOwn(local.byHarness ?? {}, id) ||
+        Object.hasOwn(preferences.byHarness ?? {}, id);
       const ids = harnesses
         .filter(validAgent)
         .sort((a, b) => Number(configured(b)) - Number(configured(a)));
@@ -245,20 +293,27 @@ function newSession(signal) {
     if (!agents.has(harnessId)) problem('invalid');
     if (action === 'catalog') {
       if (!catalogs.has(harnessId)) {
-        const pending = inspectAgent(harnessId, preferences.byHarness?.[harnessId], signal).catch(
-          (error) => {
-            catalogs.delete(harnessId);
-            throw error;
-          },
-        );
+        const pending = inspectAgent(
+          harnessId,
+          preferences.byHarness?.[harnessId],
+          signal,
+          local.byHarness?.[harnessId],
+        ).catch((error) => {
+          catalogs.delete(harnessId);
+          throw error;
+        });
         catalogs.set(harnessId, pending);
       }
       return catalogs.get(harnessId);
     }
-    if (action !== 'create' || params.id !== undefined) problem('invalid');
-    validateMessage(params.text);
+    if (!['remember', 'create'].includes(action) || params.id !== undefined) problem('invalid');
     const options = configurationArgs(await catalogs.get(harnessId), params);
     if (submitted) problem('busy');
+    if (action === 'remember') {
+      await remember(path, local, params);
+      return {};
+    }
+    validateMessage(params.text);
     submitted = true;
     try {
       cwd ??= await newWorkspace();
@@ -283,7 +338,11 @@ function newSession(signal) {
         40000,
       );
       if (!validId(result.threadId) || result.harnessId !== harnessId) problem('uncertain');
-      return { receipt: 'created', threadId: result.threadId };
+      const saved = await remember(path, local, params).then(
+        () => true,
+        () => false,
+      );
+      return { receipt: 'created', threadId: result.threadId, saved };
     } catch (error) {
       if (failure(error, true) !== 'uncertain') submitted = false;
       throw error;
@@ -291,8 +350,8 @@ function newSession(signal) {
   };
 }
 
-export function messages(row, signal) {
-  if (!row) return newSession(signal);
+export function messages(row, signal, dataDir) {
+  if (!row) return newSession(signal, dataDir);
   const target = {
     id: row.threadId,
     title: row.title || row.project,

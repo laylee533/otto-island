@@ -2,16 +2,16 @@
   "manifestVersion": 2,
   "id": "ch-progress-island",
   "name": { "en": "Otto Island", "zh-CN": "Otto Island" },
-  "version": "1.8.0",
+  "version": "1.9.0",
   "author": "laylee533",
   "repository": "https://github.com/laylee533/otto-island",
   "description": {
-    "en": "Track CodexHost sessions, reply and answer questions. Choose the agent, model and thinking level for each new session.",
-    "zh-CN": "贴顶查看进度、回复和回答问题。用自定义快捷键新建会话，选择 Agent、模型和思考强度。"
+    "en": "Track CodexHost sessions, reply and answer questions. Start a new session with your last agent, model and thinking level.",
+    "zh-CN": "贴顶查看进度、回复和回答问题。用快捷键新建会话，自动记住上次选择的 Agent、模型和思考强度。"
   },
   "details": {
-    "en": "On macOS and Windows, hover to see each agent’s latest action, elapsed time and plan steps. Click ↩ to reply and Back to return to the list. CH queues messages when busy, or you can choose Steer now. Answer questions on the island and open approvals in CH.\n\nClick ＋ New session or press Ctrl+Shift+Space in CH. Choose the agent at the lower left, then pick a model and a supported thinking level above it. These choices apply to this draft. Enter adds a line and Cmd+Enter or Ctrl+Enter starts the session in a separate workspace.\n\nOpen New session → Shortcuts to record your own combination. The macOS top-edge panel also supports a global shortcut, Option+Space by default. Disable either shortcut independently or restore the defaults.",
-    "zh-CN": "macOS 和 Windows 支持贴顶显示。悬停查看每个 Agent 的最新操作、用时和计划步骤。点 ↩ 追加消息，左下角可切换「忙时排队」和「立即调整」。点「返回」回到原列表。待回答时可在岛上选择或输入答案，权限审批点「前往审批」回到 CH 处理。\n\n点「＋ 新会话」或在 CH 内按 Ctrl+Shift+空格，选择 Agent、模型和思考强度。点左下角切换 Agent，上方显示对应模型及可用档位。选择仅用于本次新会话。回车换行，⌘+回车或 Ctrl+回车发送并在 CH 打开独立会话。\n\n打开「新会话 → 快捷键」，点击要修改的组合，按下新组合后保存。macOS 贴顶模式还支持全局唤起，默认 ⌥ 空格。两个快捷键可以分别关闭，也可恢复默认。"
+    "en": "On macOS and Windows, hover to see each agent’s latest action, elapsed time and plan steps. Click ↩ to reply and Back to return to the list. CH queues messages when busy, or you can choose Steer now. Answer questions on the island and open approvals in CH.\n\nClick ＋ New session or press Ctrl+Shift+Space in CH. Choose the agent beside New session. Pick a model and thinking level at the bottom of the message box. Otto Island remembers the last agent and each agent’s settings, even if you close the draft before sending. Enter adds a line and Cmd+Enter or Ctrl+Enter starts the session in a separate workspace.\n\nOpen New session → Shortcuts to record your own combination. The macOS top-edge panel also supports a global shortcut, Option+Space by default. Disable either shortcut independently or restore the defaults.",
+    "zh-CN": "macOS 和 Windows 支持贴顶显示。悬停查看每个 Agent 的最新操作、用时和计划步骤。点 ↩ 追加消息，左下角可切换「忙时排队」和「立即调整」。点「返回」回到原列表。待回答时可在岛上选择或输入答案，权限审批点「前往审批」回到 CH 处理。\n\n点「＋ 新会话」或在 CH 内按 Ctrl+Shift+空格，选择 Agent、模型和思考强度。点顶部的 Agent 名称切换，在输入框下沿选择模型和档位。岛会记住上次选择的 Agent，并分别保存各自的模型和思考强度。回车换行，⌘+回车或 Ctrl+回车发送并在 CH 打开独立会话。\n\n打开「新会话 → 快捷键」，点击要修改的组合，按下新组合后保存。macOS 贴顶模式还支持全局唤起，默认 ⌥ 空格。两个快捷键可以分别关闭，也可恢复默认。"
   },
   "categories": ["workflow", "interface"],
   "icon": "assets/icon.png",

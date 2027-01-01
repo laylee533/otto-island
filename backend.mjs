@@ -148,9 +148,9 @@ export async function activate(ctx) {
       key,
       id,
       ready: 0,
-      height: mode === 'reply' ? 248 : 370,
+      height: { reply: 248, new: 306, answer: 370 }[mode],
       url: origin + prefix + 'compose#' + params,
-      request: messages(row, abort.signal),
+      request: messages(row, abort.signal, ctx.dataDir),
     };
     // A failed navigation must not leave hover and subsequent replies locked.
     editor.loadTimer = setTimeout(closeEditor, EDITOR_LOAD_TIMEOUT_MS);

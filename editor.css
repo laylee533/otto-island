@@ -103,7 +103,7 @@ textarea:focus-visible {
   outline: 1px solid var(--green);
   outline-offset: -2px;
 }
-header button {
+header > button {
   font-size: 21px;
   line-height: 22px;
   width: 30px;
@@ -136,8 +136,8 @@ header button {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 9px;
-  padding: 12px;
+  gap: 5px;
+  padding: 8px 10px;
   background: #1f2228;
   border-radius: 12px;
 }
@@ -148,7 +148,8 @@ header button {
 }
 .shortcut button {
   background: #2c3038;
-  min-height: 36px;
+  padding: 6px 10px;
+  min-height: 32px;
 }
 .shortcut button:hover:enabled {
   background: #363c45;
@@ -285,22 +286,198 @@ footer:has(#note:empty):has(#actions:empty) {
   font-size: 13px;
   font-weight: 500;
 }
-.choice .field {
+/* The new-session toolbar shares the input surface with the draft. */
+.compose main {
+  padding: 11px 14px 13px;
+  gap: 0;
+  background: #101216;
+}
+.compose header {
+  position: relative;
+  height: 32px;
+  margin-bottom: 10px;
+  gap: 9px;
+}
+.compose header > div:first-of-type {
   flex: none;
+}
+.compose #detail {
+  display: none;
+}
+.compose h1 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.compose header > button,
+.compose .agent > button {
+  background: none;
+  box-shadow: none;
+}
+.compose header > button:hover,
+.compose .agent > button:hover {
+  background: #ffffff0d;
+}
+.compose #back {
+  font-size: 0;
+  padding: 0 4px;
+  gap: 0;
+  height: 28px;
+  width: 24px;
+  margin: 0 -5px;
+  justify-content: center;
+}
+.compose #back::before {
+  width: 7px;
+  height: 7px;
+  flex: none;
+}
+.compose .keyboard {
+  margin-left: auto;
+  padding: 3px 6px;
+  flex: none;
+  font-size: 12px;
   color: var(--grey);
-  font-size: 11.5px;
 }
-#actions:has(.configuration) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
+.compose #close {
+  width: 23px;
+  color: var(--grey);
 }
-.configuration {
-  grid-column: 1/-1;
+.compose .agent {
+  position: static;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-left: 9px;
+  border-left: 1px solid #353940;
+}
+.compose .agent > button {
+  gap: 6px;
+  padding: 0 6px 0 2px;
+  max-width: 100%;
+  height: 26px;
+  color: #e6e9ef;
+}
+.compose .agent > button::after {
+  transform: rotate(-45deg) translateY(-1px);
+}
+.compose .agent > button .icon {
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+}
+.compose .agent > button img {
+  width: 18px;
+  height: 18px;
+}
+.compose .agent .options {
+  top: calc(100% + 4px);
+  bottom: auto;
+  left: min(12%, calc(100% - 264px));
+  max-width: min(88%, 264px);
+  min-width: 58%;
+  max-height: 210px;
+}
+.compose #content {
+  background: #1b1e23;
+  border-radius: 15px 15px 0 0;
+  border: 1px solid #30343a;
+  border-bottom: none;
+  overflow: hidden;
+}
+.compose #content textarea {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  padding: 13px 14px 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  caret-color: var(--green);
+  min-height: 0;
+}
+.compose textarea::placeholder {
+  color: #9299a4;
+}
+.compose footer {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.compose #note {
+  margin: 8px 4px 0;
+  min-height: 17px;
+  color: #bcc4cc;
+}
+.compose #note.hint {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 34px;
+  color: #929ba6;
+  gap: 6px;
+}
+.compose #note.hint::before {
+  content: '';
+  width: 12px;
+  height: 8px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  box-shadow: -2px -4px 0 -3px currentColor;
+}
+.compose .keys {
+  margin-left: auto;
+  letter-spacing: 0.3px;
+}
+.compose #note.error {
+  color: #ffb6a9;
+}
+.compose #actions {
+  background: #1b1e23;
+  border: 1px solid #30343a;
+  border-top: none;
+  border-radius: 0 0 15px 15px;
+  padding: 6px 10px 10px;
+  gap: 6px;
+  min-height: 50px;
+}
+.compose main:has(textarea:focus) :is(#content, #actions) {
+  border-color: #42665e;
+}
+.compose #actions:has(.configuration) .primary {
+  border-radius: 50%;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  font-size: 0;
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+}
+.compose .primary::before,
+.compose .primary::after {
+  content: '';
+  position: absolute;
+  width: 2px;
+  height: 15px;
+  background: currentColor;
+  border-radius: 2px;
+}
+.compose .primary::after {
+  width: 9px;
+  height: 9px;
+  border-top: 2px solid;
+  border-left: 2px solid;
+  transform: translateY(-2px) rotate(45deg);
+  background: none;
+}
+.compose .primary:disabled {
+  background: #363b43;
+  color: #929aa7;
+  opacity: 1;
+}
+.configuration {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
   color: var(--grey);
   font-size: 12px;
   position: relative;
@@ -310,19 +487,42 @@ footer:has(#note:empty):has(#actions:empty) {
   position: static;
 }
 .configuration .thinking {
-  max-width: 46%;
+  max-width: 43%;
   flex-shrink: 0;
 }
-.configuration .choice {
-  color: #e6e9ee;
-}
 .configuration .choice > button {
+  color: #dce1e7;
   width: 100%;
-  gap: 8px;
-  padding: 0 11px;
+  height: 30px;
+  gap: 7px;
+  padding: 0 7px;
+  background: transparent;
+  box-shadow: none;
 }
-.configuration .choice > button::after {
-  margin-left: auto;
+.configuration .model > button {
+  padding: 0 3px;
+  gap: 6px;
+}
+.configuration .thinking > button {
+  padding: 0 4px;
+}
+.configuration .choice > button:hover:enabled,
+.agent > button[aria-expanded='true'],
+.configuration .choice > button[aria-expanded='true'] {
+  background: #ffffff0c;
+  color: var(--green);
+}
+.configuration .choice > button strong {
+  font-size: 12px;
+}
+.configuration .model > button strong {
+  font-size: 12px;
+  letter-spacing: -0.18px;
+}
+.configuration .choice > button::after,
+.agent > button::after {
+  width: 5px;
+  height: 5px;
 }
 .configuration .choice > button:disabled {
   opacity: 1;
@@ -331,22 +531,33 @@ footer:has(#note:empty):has(#actions:empty) {
 .configuration .choice > button:disabled::after {
   display: none;
 }
-.configuration .choice > button:disabled:hover {
-  background: #24272e;
-}
 .configuration > button {
   margin-left: auto;
   flex: none;
 }
-.agent > button {
-  gap: 8px;
-  padding: 0 10px 0 6px;
-  max-width: 100%;
-  background: none;
-  box-shadow: none;
+.strength {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  flex: none;
 }
-.agent > button:hover {
-  background: #24272e;
+.strength i {
+  width: 2px;
+  height: 5px;
+  border-radius: 1px;
+  background: #535d63;
+}
+.strength i:nth-child(2) {
+  height: 8px;
+}
+.strength i:nth-child(3) {
+  height: 11px;
+}
+.strength i:nth-child(4) {
+  height: 14px;
+}
+.strength .lit {
+  background: var(--green);
 }
 .options {
   position: absolute;
@@ -389,30 +600,23 @@ footer:has(#note:empty):has(#actions:empty) {
 .agent .options button {
   justify-content: flex-start;
   gap: 8px;
-  padding: 5px 10px;
-}
-.agent .options {
-  max-height: 197px;
+  padding: 3px 10px;
 }
 .agent .options button::after {
   margin-left: auto;
 }
 .model .options {
-  width: 100%;
-  max-height: 222px;
+  width: calc(100% + 38px);
 }
 .model .options button {
   line-height: 17px;
+  padding: 7px 9px;
 }
 .model > button strong {
-  white-space: normal;
-  text-align: left;
-  font-size: 12px;
-  line-height: 14px;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  min-width: 0;
+}
+.configuration .options {
+  max-height: 167px;
 }
 .thinking .options {
   left: auto;

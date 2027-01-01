@@ -25,6 +25,7 @@ const t = zh
       restore: '恢复默认',
       save: '保存',
       saved: '快捷键已保存',
+      saveFailed: '未能记住本次选择',
       workspace: '无法创建工作目录，请检查 CH 的无项目目录设置。',
       agentMissing: 'Agent 暂不可用，请切换或重试。',
       model: '模型',
@@ -95,6 +96,7 @@ const t = zh
       restore: 'Restore defaults',
       save: 'Save',
       saved: 'Shortcuts saved',
+      saveFailed: 'Could not save these choices',
       workspace: 'Check the projectless workspace folder in CH.',
       agentMissing: 'Agent unavailable. Switch or retry.',
       model: 'Model',
@@ -156,6 +158,7 @@ keyboard.setAttribute('aria-label', t.shortcuts);
 close.before(keyboard);
 close.title = t.close;
 back.title = t.back;
+back.setAttribute('aria-label', t.back);
 back.textContent = t.back;
 close.setAttribute('aria-label', t.close);
 let busy = false,
@@ -166,6 +169,10 @@ let busy = false,
   timer,
   confirming = false;
 let draft = '';
+let saving = Promise.resolve();
+let switching;
+const sendKeys = navigator.platform.startsWith('Mac') ? '⌘ ↵' : 'Ctrl + Enter';
+const sendHint = zh ? sendKeys + ' 发送' : sendKeys + ' to send';
 function el(tag, text, cls) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -181,6 +188,8 @@ function button(text, run, cls) {
 function status(message = '', error = false) {
   note.textContent = message;
   note.classList.toggle('error', error);
+  note.classList.toggle('hint', message === sendHint);
+  if (message === sendHint) note.replaceChildren(t.workspaceLabel, el('span', sendHint, 'keys'));
 }
 async function request(action, args = {}) {
   const res = await fetch('editor/' + action, {
@@ -194,6 +203,8 @@ async function request(action, args = {}) {
   return data;
 }
 function reset(title, detail, goBack) {
+  document.body.classList.remove('compose');
+  document.querySelector('header .agent')?.remove();
   clearTimeout(timer);
   generation++;
   dirty = false;
@@ -214,11 +225,14 @@ function reset(title, detail, goBack) {
 }
 async function leave(action = 'close') {
   clearTimeout(timer);
+  lockForm(true);
   try {
+    if (switching) await switching;
+    await saving;
     await request(action);
   } catch {
     finished = false;
-    close.disabled = back.disabled = false;
+    lockForm(false);
     status(t.unavailable, true);
   }
 }
@@ -230,12 +244,15 @@ function cancel(next) {
   }
   confirming = true;
   keyboard.disabled = true;
+  const agent = document.querySelector('header .agent');
+  if (agent) agent.inert = true;
   const buttons = [...actions.children],
-    message = note.textContent;
+    message = note.classList.contains('hint') ? sendHint : note.textContent;
   status(t.discard);
   actions.replaceChildren(
     button(t.keep, () => {
       confirming = keyboard.disabled = false;
+      if (agent) agent.inert = false;
       actions.replaceChildren(...buttons);
       status(message);
     }),
@@ -259,7 +276,7 @@ window.onkeydown = (event) => {
   }
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && submit) {
     event.preventDefault();
-    if (!event.repeat && !actions.querySelector('[aria-expanded="true"]')) submit.click();
+    if (!event.repeat && !document.querySelector('[aria-expanded="true"]')) submit.click();
   }
 };
 function showError(e, write = false) {
@@ -267,6 +284,8 @@ function showError(e, write = false) {
 }
 function lockForm(locked) {
   content.inert = actions.inert = locked;
+  const agent = document.querySelector('header .agent');
+  if (agent) agent.inert = locked;
   keyboard.disabled = back.disabled = close.disabled = locked;
 }
 function commit(label, action, values) {
@@ -280,14 +299,15 @@ function commit(label, action, values) {
       status(t.submitting);
       lockForm(true);
       try {
-        const { receipt } = await request(action, params);
+        await saving;
+        const { receipt, saved } = await request(action, params);
         if (!['sent', 'queued', 'answered', 'created', 'createdInBackground'].includes(receipt))
           throw new Error();
         dirty = false;
         finished = true;
         clearTimeout(timer);
-        status(t[receipt]);
-        setTimeout(leave, receipt === 'createdInBackground' ? 3000 : 1150);
+        status(saved === false ? t[receipt] + ' · ' + t.saveFailed : t[receipt]);
+        setTimeout(leave, saved === false || receipt === 'createdInBackground' ? 3000 : 1150);
       } catch (e) {
         showError(e, true);
         if (e.message === 'stale' || !Object.hasOwn(t, e.message) || e.message === 'uncertain') {
@@ -321,7 +341,7 @@ function icon(row) {
   return host;
 }
 async function shortcuts() {
-  reset(t.shortcuts, t.title, start);
+  reset(t.shortcuts, '', start);
   const token = generation;
   status(t.loading);
   let result;
@@ -445,11 +465,17 @@ function choiceMenu(kind, label, selected, options, change) {
   function caption(node, item) {
     node.replaceChildren();
     if (kind === 'agent') node.append(icon(item));
-    if (node === trigger && (kind === 'model' || kind === 'thinking'))
-      node.append(el('span', label, 'field'));
+    if (node === trigger && kind === 'thinking') {
+      const bars = el('span', undefined, 'strength');
+      bars.setAttribute('aria-hidden', 'true');
+      const rank = options.indexOf(item) + 1;
+      const level = ['off', 'none'].includes(item.id) ? 0 : Math.ceil((4 * rank) / options.length);
+      for (let i = 0; i < 4; i++) bars.append(el('i', undefined, i < level ? 'lit' : ''));
+      node.append(bars);
+    }
     const text = el('strong', item.label);
     node.append(text);
-    node.title = item.label;
+    if (node === trigger) node.title = label + ' · ' + item.label;
   }
   function select(item) {
     caption(trigger, item);
@@ -543,9 +569,26 @@ function configureSession(row, text) {
   const token = generation;
   selectedAgent ??= { id: row.harnessId, label: row.harness, icon: row.icon };
   const settings = el('div', undefined, 'configuration');
-  const agent = choiceMenu('agent', 'Agent', selectedAgent, agentOptions, load);
-  actions.append(settings, agent);
+  const agent = choiceMenu('agent', 'Agent', selectedAgent, agentOptions, switchAgent);
+  keyboard.before(agent);
+  actions.append(settings);
   let selection;
+  function selectedIds() {
+    return {
+      harnessId: selectedAgent.id,
+      model: selection.catalog.selectModel ? selection.model?.id : undefined,
+      thinking: selection.thinking,
+    };
+  }
+  function remember() {
+    const values = selectedIds();
+    // Serialize changes so closing immediately or switching twice preserves the last choice.
+    saving = saving
+      .then(() => request('remember', values))
+      .catch(() => {
+        if (token === generation && !confirming && !busy) status(t.saveFailed, true);
+      });
+  }
   function render() {
     const { catalog, model } = selection;
     const models = catalog.selectModel ? catalog.models : [];
@@ -556,6 +599,7 @@ function configureSession(row, text) {
     const modelMenu = choiceMenu('model', t.model, model ?? fallback, models, (item) => {
       selection.model = item;
       render();
+      remember();
       settings.querySelector('.model > button').focus();
     });
     settings.replaceChildren(modelMenu);
@@ -572,12 +616,20 @@ function configureSession(row, text) {
       settings.append(
         choiceMenu('thinking', t.thinking, active ?? fallback, labels, (item) => {
           selection.thinking = item.id;
+          remember();
         }),
       );
     } else selection.thinking = undefined;
   }
   let revision = 0;
-  async function load(item) {
+  function switchAgent(item) {
+    const loading = load(item, true);
+    switching = loading;
+    loading.finally(() => {
+      if (switching === loading) switching = undefined;
+    });
+  }
+  async function load(item, changed) {
     const version = ++revision;
     selectedAgent = item;
     selection = undefined;
@@ -592,27 +644,20 @@ function configureSession(row, text) {
       }
       selection = selections.get(item.id);
       render();
+      if (changed) remember();
       submit.disabled = !dirty;
     } catch (error) {
       if (version !== revision || token !== generation) return;
       settings.replaceChildren(
         el('span', error.message === 'agentMissing' ? t.agentMissing : t.loadFailed),
-        button(t.retry, () => load(item)),
+        button(t.retry, () => switchAgent(item)),
       );
     }
   }
-  commit(
-    t.send,
-    'create',
-    () =>
-      selection && {
-        text: text.value,
-        harnessId: selectedAgent.id,
-        model: selection.catalog.selectModel ? selection.model?.id : undefined,
-        thinking: selection.thinking,
-      },
-  );
-  load(selectedAgent);
+  commit(t.send, 'create', () => selection && { text: text.value, ...selectedIds() });
+  submit.setAttribute('aria-label', t.send);
+  submit.title = sendHint;
+  load(selectedAgent, false);
   return () => !!selection;
 }
 
@@ -625,6 +670,7 @@ function write(row) {
   content.append(text);
   let ready = () => true;
   if (creating) {
+    document.body.classList.add('compose');
     ready = configureSession(row, text);
   } else {
     const delivery = deliveryMenu();
@@ -636,7 +682,7 @@ function write(row) {
     submit.disabled = !dirty || !ready();
   };
   text.oninput();
-  status(t.hint);
+  status(creating ? sendHint : t.hint);
   text.focus();
   text.setSelectionRange(draft.length, draft.length);
 }
